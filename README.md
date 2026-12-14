@@ -1,0 +1,17 @@
+# Prioridades
+
+App pessoal (PWA) que mostra as prioridades do dia. Os dados ficam numa planilha Google Sheets no Drive do dono; o app só lê e grava nela via Apps Script. Funciona offline: capturas e marcações vão para uma fila local e sincronizam quando a internet volta.
+
+## Estrutura
+- `index.html`, `styles.css`, `app.js`: o app (sem build, JavaScript puro)
+- `sw.js`: service worker (offline)
+- `apps-script/Code.gs`: API que roda dentro da planilha
+
+## Planilha (schema v1)
+- **Tarefas**: ID, Tarefa, Prioridade (P1–P5), Classe (hoje/backlog), Status (aberta/feita/cancelada), Criada em, Prazo, Adiamentos, Local/rota, Notas, Prioridade manual, Horário, Esforço (min), Atualizada em, Concluída em, Origem
+- **Plano do dia**: Data, Ordem, ID da tarefa, Tarefa, Prioridade, Classe, Início, Fim, Esforço (min), Tipo (rotina/tarefa/agenda), Status, Notas, Gerado em, Gerado por. O agente das 6h grava aqui; se não houver linhas para hoje, o app monta um plano provisório pelas regras.
+- **Log**: cada feito/desfeito/adiado
+- **Rotina**: inegociáveis diários (P1) e hábitos (P3)
+- **Config**: token, fuso, fim da SUSEME, hora do plano
+
+O token não fica no código: está só na aba Config e no celular.

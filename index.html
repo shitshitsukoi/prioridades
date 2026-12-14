@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f1a">
+  <meta name="description" content="Suas prioridades do dia, já decididas.">
+  <title>Prioridades</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span></div>
+
+  <!-- Onboarding -->
+  <section id="onboarding" class="screen hidden" aria-label="Boas-vindas">
+    <div class="ob-track" id="obTrack">
+
+      <article class="ob-slide">
+        <div class="ob-hero">
+          <div class="hero-ring"><div class="hero-core">☀️</div></div>
+        </div>
+        <h1>Seu dia,<br><span class="grad">já decidido.</span></h1>
+        <p>Toda manhã, às 6h, o Claude lê suas tarefas e sua agenda e monta o plano do dia. Você abre o app e só executa.</p>
+      </article>
+
+      <article class="ob-slide">
+        <h2>Cinco níveis.<br><span class="grad">Uma ordem clara.</span></h2>
+        <ul class="pyramid">
+          <li class="pl p1"><b>P1</b><span>Inegociáveis: SUSEME, academia, sono, comida e água, agenda</span></li>
+          <li class="pl p2"><b>P2</b><span>Prazo em até 7 dias ou consequência real</span></li>
+          <li class="pl p3"><b>P3</b><span>Inglês, leitura, saúde sem urgência</span></li>
+          <li class="pl p4"><b>P4</b><span>Bônus de 10–15 min, depois do resto</span></li>
+          <li class="pl p5"><b>P5</b><span>Projetos grandes, congelados até a prova</span></li>
+        </ul>
+        <p class="small">O que você marcar à mão sempre vence a regra.</p>
+      </article>
+
+      <article class="ob-slide">
+        <div class="ob-hero">
+          <div class="capture-demo">
+            <div class="cd-input"><span class="typing">Comprar pão no caminho da academia</span></div>
+            <div class="cd-chips"><i class="chip p4">P4</i><i class="chip">📍 rota academia</i></div>
+            <div class="cd-badge">⚡ salvo offline</div>
+          </div>
+        </div>
+        <h2>Lembrou?<br><span class="grad">Joga na inbox.</span></h2>
+        <p>Captura em 3 segundos, mesmo sem internet. Quando a conexão volta, tudo vai pra planilha sozinho.</p>
+      </article>
+
+      <article class="ob-slide">
+        <h2>Conecte sua<br><span class="grad">planilha.</span></h2>
+        <p class="small">Seus dados ficam no seu Google Drive, não no app. Cole aqui a URL do Apps Script (termina em <code>/exec</code>) e o token da aba Config.</p>
+        <label class="field"><span>URL do Apps Script</span>
+          <input id="obUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+        <label class="field"><span>Token</span>
+          <input id="obToken" type="text" placeholder="token da aba Config" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="btn ghost" id="obTest">Testar conexão</button>
+        <p class="status-line" id="obStatus"></p>
+      </article>
+
+      <article class="ob-slide">
+        <div class="ob-hero"><div class="hero-ring bell"><div class="hero-core">🔔</div></div></div>
+        <h2>Último passo.</h2>
+        <p>Permita notificações e instale o app na tela inicial pra ele abrir como um app de verdade.</p>
+        <button class="btn ghost" id="obNotif">Permitir notificações</button>
+        <button class="btn ghost hidden" id="obInstall">Instalar na tela inicial</button>
+        <p class="small" id="obInstallHint">No Chrome: menu ⋮ → <b>Instalar app</b> (ou "Adicionar à tela inicial").</p>
+      </article>
+
+    </div>
+    <div class="ob-footer">
+      <div class="dots" id="obDots"></div>
+      <button class="btn primary" id="obNext">Começar</button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <main id="app" class="hidden">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="dateLabel"></p>
+        <h1 id="greeting">Bom dia</h1>
+      </div>
+      <div class="ring" id="ring" title="Progresso P1–P3">
+        <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="19"/><circle class="bar" id="ringBar" cx="22" cy="22" r="19"/></svg>
+        <span id="ringText">0%</span>
+      </div>
+    </header>
+
+    <div id="netBanner" class="banner hidden"></div>
+
+    <!-- Hoje -->
+    <section class="view" id="view-hoje">
+      <div id="planNote" class="note hidden"></div>
+      <div id="todayList"></div>
+      <div id="emptyToday" class="empty hidden">
+        <div class="empty-emoji">🌙</div>
+        <p>Nada carregado ainda. Puxe pra atualizar ou confira a conexão em Ajustes.</p>
+      </div>
+    </section>
+
+    <!-- Inbox -->
+    <section class="view hidden" id="view-inbox">
+      <form id="captureForm" class="capture card">
+        <textarea id="capText" rows="2" placeholder="O que você precisa lembrar?" required></textarea>
+        <div class="cap-row">
+          <span class="cap-label">Prioridade</span>
+          <div class="seg" id="capPrio">
+            <button type="button" data-v="" class="on">Auto</button>
+            <button type="button" data-v="P1" class="p1">P1</button>
+            <button type="button" data-v="P2" class="p2">P2</button>
+            <button type="button" data-v="P3" class="p3">P3</button>
+            <button type="button" data-v="P4" class="p4">P4</button>
+            <button type="button" data-v="P5" class="p5">P5</button>
+          </div>
+        </div>
+        <div class="cap-row">
+          <span class="cap-label">Quando</span>
+          <div class="seg" id="capClasse">
+            <button type="button" data-v="backlog" class="on">Pode empurrar</button>
+            <button type="button" data-v="hoje">🔴 Hoje obrigatório</button>
+          </div>
+        </div>
+        <details class="more">
+          <summary>Mais detalhes</summary>
+          <div class="grid2">
+            <label class="field"><span>Prazo</span><input id="capPrazo" type="date"></label>
+            <label class="field"><span>Horário</span><input id="capHora" type="time"></label>
+            <label class="field"><span>Local / rota</span><input id="capLocal" type="text" placeholder="ex: caminho da academia"></label>
+            <label class="field"><span>Esforço (min)</span><input id="capEsforco" type="number" min="1" max="600" inputmode="numeric" placeholder="15"></label>
+          </div>
+          <label class="field"><span>Notas</span><input id="capNotas" type="text"></label>
+        </details>
+        <button class="btn primary full" type="submit">Capturar</button>
+      </form>
+
+      <h3 class="section-title">Capturadas recentemente</h3>
+      <ul id="recentList" class="recent"></ul>
+    </section>
+
+    <!-- Ajustes -->
+    <section class="view hidden" id="view-ajustes">
+      <div class="card settings">
+        <div class="set-row"><span>Conexão</span><b id="setConn">—</b></div>
+        <div class="set-row"><span>Na fila para sincronizar</span><b id="setQueue">0</b></div>
+        <div class="set-row"><span>Última sincronização</span><b id="setLastSync">—</b></div>
+        <button class="btn ghost full" id="setSync">Sincronizar agora</button>
+        <a class="btn ghost full hidden" id="setSheet" target="_blank" rel="noopener">Abrir planilha</a>
+      </div>
+      <div class="card settings">
+        <label class="field"><span>URL do Apps Script</span><input id="setUrl" type="url" autocomplete="off"></label>
+        <label class="field"><span>Token</span><input id="setToken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="btn ghost full" id="setSave">Salvar e testar</button>
+        <p class="status-line" id="setStatus"></p>
+      </div>
+      <div class="card settings">
+        <button class="btn ghost full" id="setNotif">Notificações: <span id="notifState">—</span></button>
+        <button class="btn ghost full" id="setOnboarding">Rever a apresentação</button>
+        <p class="small" id="failedOps"></p>
+      </div>
+      <p class="small center muted">Prioridades · Fase 1 · v<span id="ver"></span></p>
+    </section>
+
+    <nav class="tabbar">
+      <button data-view="hoje" class="on"><span class="ti">☀️</span>Hoje</button>
+      <button data-view="inbox" class="cap-btn" aria-label="Inbox"><span class="ti plus">＋</span></button>
+      <button data-view="ajustes"><span class="ti">⚙️</span>Ajustes</button>
+    </nav>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
