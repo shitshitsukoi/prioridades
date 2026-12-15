@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.2.1';
+const VERSION = '2.3.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -208,7 +208,10 @@ function cutin(who, text) {
 }
 
 /* Missão estourada: o agente das 6h escreve "ESTOUROU" nas notas (P2 não feita que virou P1 ou adiada 3x). */
-const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3;
+const taskById = id => (store.get('prio.tasks')?.tarefas || []).find(t => t.id === id);
+const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3;
+/** Canceladas: as marcadas neste celular + as que a planilha já mostra como canceladas. */
+const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
 /* ---------- Tela Hoje ---------- */
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
@@ -255,7 +258,7 @@ function renderToday() {
   else note.classList.add('hidden');
 
   const pend = new Set(t._pending || []);
-  const canc = new Set(store.get('prio.canceladas', []));
+  const canc = canceladas();
   const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id));
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
@@ -449,7 +452,21 @@ const xpPtsFor = (id, p) => id === 'R-rank-s' ? 0 : id === 'R-fechamento' ? 15 :
 async function restoreXp() {
   if ((await queue.all()).length) return; // só com a fila vazia, pra não perder nada pendente
   let j;
-  try { j = await api.get('log'); } catch (e) { return; } // script antigo sem action=log: segue com o XP local
+  try { j = await api.get('backup'); } catch (e) { return; } // script antigo sem backup: segue com o que está no celular
+  store.set('prio.hasBackup', true);
+  // perfil: o que estiver no celular sobe; o que faltar no celular desce
+  const cfg = api.cfg(), dirty = store.get('prio.perfilDirty', {});
+  const up = {};
+  if (dirty.nome || (cfg.nome && !j.perfil.nome)) up.nome = cfg.nome || '';
+  if (dirty.foto || (store.get(LS.photo) && !j.perfil.foto)) up.foto = store.get(LS.photo) || '';
+  if (Object.keys(up).length) { store.set('prio.perfilDirty', {}); queue.add({ type: 'perfil', fields: up }).then(() => sync()); }
+  if (!cfg.nome && j.perfil.nome) store.set(LS.cfg, { ...api.cfg(), nome: j.perfil.nome });
+  if (!store.get(LS.photo) && j.perfil.foto) store.set(LS.photo, j.perfil.foto);
+  // água de hoje
+  const hoje = todayIso(), agua = [false, false];
+  j.log.filter(l => l.data === hoje && /^R-agua-[12]$/.test(l.id)).forEach(l => { agua[+l.id.slice(-1) - 1] = l.acao === 'feito'; });
+  const all = store.get('prio.agua', {}); all[hoje] = agua; store.set('prio.agua', all);
+  renderPhoto(); renderHeader();
   const days = {};
   for (const l of j.log) {
     if (!l.data || !l.id) continue;
@@ -507,7 +524,7 @@ function aguaEl() {
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const words = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !['caminho', 'rota', 'perto', 'antes', 'depois', 'volta'].includes(w));
 function routeGroups(itens) {
-  const canc = new Set(store.get('prio.canceladas', []));
+  const canc = canceladas();
   const seen = new Set(); const out = {};
   const add = (i, fromTasks) => {
     if (!i.local_rota || seen.has(i.id) || canc.has(i.id)) return;
@@ -545,7 +562,7 @@ function rotasEl(groups) {
 
 /* ---------- Fechamento do dia com o Duque ---------- */
 function fechamentoEl(itens, hoje) {
-  const canc = new Set(store.get('prio.canceladas', []));
+  const canc = canceladas();
   const sobras = itens.filter(i => i.tipo === 'tarefa' && i.status !== 'feita' && !canc.has(i.id) && (rank(i.prioridade) <= 3 || i.obrigatoria)); // cartas bônus não cobram
   const rotinas = itens.filter(i => i.tipo !== 'tarefa' && i.status !== 'feita' && i.tipo !== 'agenda');
   const el = document.createElement('div');
@@ -600,7 +617,7 @@ async function loadTasks() {
 async function renderPend() {
   const box = $('#pendList'); if (!box) return;
   const cache = store.get('prio.tasks');
-  const canc = new Set(store.get('prio.canceladas', [])), dl = doneLocal();
+  const canc = canceladas(), dl = doneLocal();
   let ts = (cache?.tarefas || []).filter(t => t.status === 'aberta' && !canc.has(t.id) && !dl.has(t.id));
   // tarefas novas que ainda estão na fila
   const ops = await queue.all();
@@ -724,7 +741,10 @@ function photoInput(sel) {
       const r = Math.max(c.width / img.width, c.height / img.height);
       const w = img.width * r, h = img.height * r;
       ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
-      store.set(LS.photo, c.toDataURL('image/jpeg', .8));
+      let q = .8, foto = c.toDataURL('image/jpeg', q);
+      while (foto.length > 45000 && q > .3) foto = c.toDataURL('image/jpeg', q -= .1); // cabe numa célula da planilha
+      store.set(LS.photo, foto);
+      pushPerfil({ foto });
       URL.revokeObjectURL(img.src);
       renderPhoto();
     };
@@ -732,7 +752,16 @@ function photoInput(sel) {
   });
 }
 
-function saveName(v) { store.set(LS.cfg, { ...api.cfg(), nome: v.trim() }); renderHeader(); }
+let nameT;
+function saveName(v) {
+  store.set(LS.cfg, { ...api.cfg(), nome: v.trim() }); renderHeader();
+  clearTimeout(nameT); nameT = setTimeout(() => pushPerfil({ nome: v.trim() }), 1500);
+}
+/** Nome e foto vão pra aba Config da planilha (backup). Com o script antigo, fica marcado pra subir depois. */
+function pushPerfil(fields) {
+  if (!store.get('prio.hasBackup')) { store.set('prio.perfilDirty', { ...store.get('prio.perfilDirty', {}), ...Object.fromEntries(Object.keys(fields).map(k => [k, true])) }); return; }
+  enqueue({ type: 'perfil', fields });
+}
 
 async function renderSettings() {
   const cfg = api.cfg();

@@ -32,10 +32,11 @@ function doGet(e) {
     if (p.action === 'ping') return { ok: true, hoje: today_(), planilha: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
     if (p.action === 'today') return { ok: true, ...buildToday_(today_()) };
     if (p.action === 'tasks') return { ok: true, tarefas: readTable_('Tarefas') };
-    if (p.action === 'log') { // backup do XP: o app recalcula pontos e sequência a partir daqui
-      const desde = p.desde || '0000-00-00';
-      return { ok: true, log: readTable_('Log').filter(l => l.data >= desde)
-        .map(l => ({ data: l.data, id: l.tarefa_id, prioridade: l.prioridade, acao: l.acao })) };
+    if (p.action === 'backup') { // o app reconstrói XP, sequência, água, nome e foto a partir daqui
+      const cfg = readConfig_();
+      return { ok: true,
+        log: readTable_('Log').map(l => ({ data: l.data, id: l.tarefa_id, prioridade: l.prioridade, acao: l.acao })),
+        perfil: { nome: cfg.perfil_nome || '', foto: cfg.perfil_foto || '' } };
     }
     throw new Error('Ação desconhecida');
   });
@@ -140,6 +141,16 @@ function applyOp_(op) {
       allowed.forEach(k => { if (op.fields && k in op.fields) patch[k] = op.fields[k]; });
       if (op.fields && 'prioridade' in op.fields) patch.prioridade_manual = 'sim';
       updateRow_('Tarefas', f.row, patch);
+      return {};
+    }
+    case 'perfil': {
+      const f = op.fields || {};
+      if ('nome' in f) setConfig_('perfil_nome', String(f.nome || '').slice(0, 40), 'Nome na licença (app)');
+      if ('foto' in f) {
+        const foto = String(f.foto || '');
+        if (foto.length > 49000) throw new Error('Foto grande demais');
+        setConfig_('perfil_foto', foto, 'Foto da licença (app, JPEG em base64)');
+      }
       return {};
     }
     default:
@@ -294,6 +305,14 @@ function readConfig_() {
   const cfg = {};
   vals.slice(1).forEach(r => { if (r[0]) cfg[String(r[0]).trim()] = norm_(r[1]); });
   return cfg;
+}
+
+function setConfig_(key, value, desc) {
+  const sh = sheet_('Config');
+  const vals = sh.getDataRange().getValues();
+  const i = vals.findIndex((r, n) => n > 0 && String(r[0]).trim() === key);
+  const row = i > 0 ? i + 1 : vals.length + 1;
+  sh.getRange(row, 1, 1, 3).setNumberFormat('@').setValues([[key, value, desc]]);
 }
 
 function norm_(v) {
