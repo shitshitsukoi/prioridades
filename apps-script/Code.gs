@@ -32,7 +32,7 @@ function doGet(e) {
     checkToken_(p.token);
     if (p.action === 'ping') return { ok: true, hoje: today_(), planilha: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
     if (p.action === 'today') return { ok: true, ...buildToday_(today_()) };
-    if (p.action === 'tasks') return { ok: true, tarefas: readTable_('Tarefas') };
+    if (p.action === 'tasks') return { ok: true, tarefas: readTable_('Tarefas'), rotinas: readTable_('Rotina') };
     if (p.action === 'historia') { // capítulos semanais em mangá (gerados pelo Claude todo domingo)
       const cfg = readConfig_();
       const arcos = String(cfg.arcos || '').split(';').map(a => a.trim()).filter(Boolean).map(a => {
@@ -149,6 +149,23 @@ function applyOp_(op) {
       allowed.forEach(k => { if (op.fields && k in op.fields) patch[k] = op.fields[k]; });
       if (op.fields && 'prioridade' in op.fields) patch.prioridade_manual = 'sim';
       updateRow_('Tarefas', f.row, patch);
+      return {};
+    }
+    case 'rotina': { // "todo dia" criado ou parado pelo app (aba Rotina; o plano das 6h lê as ativas)
+      const r = op.rotina || {};
+      if (!/^R-/.test(String(r.id || ''))) throw new Error('Rotina sem id');
+      const f = findRow_('Rotina', 'id', r.id);
+      if (f) {
+        const patch = {};
+        ['tarefa', 'prioridade', 'horario', 'duracao_min', 'notas', 'ativa'].forEach(k => { if (k in r) patch[k] = r[k]; });
+        updateRow_('Rotina', f.row, patch);
+      } else {
+        if (!r.tarefa) throw new Error('Rotina sem nome');
+        appendRow_('Rotina', { id: r.id, tarefa: r.tarefa, prioridade: r.prioridade || 'P1', horario: r.horario || '',
+          duracao_min: r.duracao_min || '', dias: 'todos', ativa: r.ativa || 'sim', ate: '', notas: r.notas || ('Criada no app em ' + hoje) });
+      }
+      appendRow_('Log', { registrado_em: now, data: hoje, tarefa_id: r.id, tarefa: r.tarefa || '', prioridade: r.prioridade || '',
+        acao: r.ativa === 'não' ? 'rotina parada' : 'rotina ativa', origem: 'app' });
       return {};
     }
     case 'capa': { // ilustração que o Gabriel gerou pro capítulo (JPEG base64, cabe numa célula)
