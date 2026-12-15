@@ -1,13 +1,14 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
   recent: 'prio.recent',
   lastSync: 'prio.lastSync',
   failed: 'prio.failed',
+  photo: 'prio.photo',
 };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -172,15 +173,64 @@ async function enqueue(op) {
   sync();
 }
 
+/* ---------- Elenco e ranks ---------- */
+const RANK = { P1: 'S', P2: 'A', P3: 'B', P4: 'C', P5: '✕' };
+const RCOLOR = { P1: 'var(--s)', P2: 'var(--a)', P3: 'var(--b)', P4: 'var(--c4)', P5: '#8b8577' };
+const CHAR = { ryo: 'chars/ryo.webp', nara: 'chars/nara.webp', boru: 'chars/boru.webp', vik: 'chars/vik.webp', duque: 'chars/duque.webp' };
+const LINES = {
+  ryo: ['Missão S fechada!! Ninguém segura!', 'Isso! Mais uma no bolso!', 'É assim que caçador treina!'],
+  nara: ['Bloco feito. Respira e segue.', 'Foco é treino. Mandou bem.', 'Constância vence talento.'],
+  boru: ['Corpo cuidado, cabeça funciona.', 'Boa! Hidratado é outro nível.', 'Descansar também é missão.'],
+  vik: ['Carta coletada! Próxima rota?', 'Bônus no bolso!', 'Caminho otimizado!'],
+  duque: ['Adiou de novo? Que decepcionante…', 'Hm… eu vou lembrar disso.', 'Fugir também cansa, caçador.'],
+  all: ['P1 a P3 fechadas!! Agora as cartas bônus são suas!'],
+};
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+function whoFor(i) {
+  const t = (i.tarefa || '').toLowerCase();
+  if (i.prioridade === 'P4') return 'vik';
+  if (/água|agua|aliment|comida|sono|dormir|deitar|remédio|remedio|dor/.test(t) || /R-(alimentacao|sono)/.test(i.id)) return 'boru';
+  if (/estud|suseme|aula|revis|questõ|questo|inglês|ingles|leitura|ler/.test(t)) return 'nara';
+  return 'ryo';
+}
+
+let cutT;
+function cutin(who, text) {
+  const el = $('#cutin');
+  $('#cutinImg').src = CHAR[who];
+  $('#cutinTxt').textContent = text || pick(LINES[who]);
+  el.classList.add('show');
+  clearTimeout(cutT);
+  cutT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
 /* ---------- Tela Hoje ---------- */
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
-const byTime = (a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || (a.inicio || '99:99').localeCompare(b.inicio || '99:99');
+const byOrder = (a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || (a.inicio || '99:99').localeCompare(b.inicio || '99:99');
+const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 
 function renderHeader() {
-  const now = new Date();
-  const h = now.getHours();
-  $('#greeting').textContent = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Gabriel';
-  $('#dateLabel').textContent = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const d = new Date();
+  $('#dDay').textContent = d.getDate();
+  $('#dMon').textContent = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  $('#dWk').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  const nome = (api.cfg().nome || '').trim();
+  $('#licNo').textContent = nome ? `LICENÇA · ${nome.toUpperCase()}` : 'LICENÇA DE CAÇADOR';
+}
+
+function pickNow(itens) {
+  const open = itens.filter(i => i.status !== 'feita' && rank(i.prioridade) <= 3);
+  const t = nowHM();
+  const running = open.find(i => i.inicio && i.fim && i.inicio <= t && t < i.fim);
+  if (running) return { item: running, label: 'AGORA' };
+  const next = open.filter(i => i.inicio && i.inicio >= t).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+  const firstS = open.filter(i => !i.inicio).sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byOrder(a, b))[0];
+  const mins = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  if (next && mins(next.inicio) - mins(t) <= 60) return { item: next, label: 'PRÓXIMA · ' + next.inicio };
+  if (firstS) return { item: firstS, label: 'AGORA' };
+  if (next) return { item: next, label: 'PRÓXIMA · ' + next.inicio };
+  return null;
 }
 
 function renderToday() {
@@ -190,105 +240,140 @@ function renderToday() {
   list.innerHTML = '';
   const hasItems = t && (t.itens?.length || t.aClassificar?.length);
   $('#emptyToday').classList.toggle('hidden', !!hasItems);
-  if (!t) { setRing(0); return; }
+  if (!t) { setAura(0); return; }
 
-  const stale = t.hoje && t.hoje !== isoDate(new Date());
   const note = $('#planNote');
-  if (stale) { note.textContent = `Mostrando o plano de ${fmtDate(t.hoje)}. Conecte-se para carregar o de hoje.`; note.classList.remove('hidden'); }
-  else if (t.fonte === 'auto') { note.textContent = 'Plano provisório, montado pelas regras. O plano do Claude das 6h substitui este quando estiver ativo.'; note.classList.remove('hidden'); }
+  const stale = t.hoje && t.hoje !== isoDate(new Date());
+  if (stale) { note.textContent = `Mostrando as missões de ${fmtDate(t.hoje)}. Conecte-se para carregar as de hoje.`; note.classList.remove('hidden'); }
+  else if (t.fonte === 'auto') { note.textContent = 'Plano provisório, montado pelas regras. Às 6h o Claude manda o plano oficial.'; note.classList.remove('hidden'); }
   else note.classList.add('hidden');
 
   const pend = new Set(t._pending || []);
   const itens = (t.itens || []).filter(i => i.status !== 'adiada');
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
-  setRing(core.length ? coreDone / core.length : 0);
+  const unlocked = core.length === 0 || coreDone === core.length;
+  setAura(core.length ? coreDone / core.length : 0);
 
-  const urg = itens.filter(i => i.obrigatoria && i.status !== 'feita').sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byTime(a, b));
+  // AGORA
+  const now = pickNow(itens);
+  if (now) {
+    const who = whoFor(now.item);
+    const el = document.createElement('div');
+    el.className = 'k now';
+    el.innerHTML = `<div class="lines"></div><span class="lbl">${esc(now.label)}</span>
+      <img class="who" src="${CHAR[who === 'ryo' ? 'nara' : who]}" alt="">
+      <h3>${esc(now.item.tarefa)}</h3>
+      ${now.item.inicio ? `<span class="when">${esc(now.item.inicio)}${now.item.fim ? '–' + esc(now.item.fim) : ''}</span>` : ''}
+      <div class="sfx">FOCO!!</div>`;
+    el.onclick = () => toggleDone(now.item, null);
+    list.append(el);
+  } else if (unlocked && core.length) {
+    list.insertAdjacentHTML('beforeend', `<div class="k allclear"><img src="${CHAR.ryo}" alt=""><div><b>P1 a P3 fechadas!!</b><span>As cartas bônus estão liberadas. Ou descanse, também conta.</span></div></div>`);
+  }
+
+  // obrigatórias
+  const urg = itens.filter(i => i.obrigatoria && i.status !== 'feita').sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byOrder(a, b));
   const urgIds = new Set(urg.map(i => i.id));
-  const rest = itens.filter(i => !urgIds.has(i.id));
+  if (urg.length) {
+    const box = document.createElement('div');
+    box.className = 'k urg';
+    box.innerHTML = '<div class="tone"></div><span class="tag">🔴 OBRIGATÓRIA HOJE</span><div class="sfx">JÁ!!</div><div class="grid"></div>';
+    urg.forEach(i => $('.grid', box).append(missionEl(i, pend.has(i.id), true)));
+    list.append(box);
+  }
 
-  if (core.length && coreDone === core.length) {
-    list.insertAdjacentHTML('beforeend', `<div class="allclear"><b>P1 a P3 concluídas 🎉</b><span class="small">O bônus abaixo está liberado. Ou descanse, também conta.</span></div>`);
+  const rest = itens.filter(i => !urgIds.has(i.id));
+  const groups = [['P1', 'Inegociáveis'], ['P2', 'Importantes'], ['P3', 'Treino']];
+  for (const [p, label] of groups) {
+    const g = rest.filter(i => i.prioridade === p).sort(byOrder);
+    if (!g.length) continue;
+    const done = g.filter(i => i.status === 'feita').length;
+    list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:${RCOLOR[p]}"><span class="rank">${RANK[p]}</span><h2>Rank ${RANK[p]} · ${label}</h2><span class="count">${done}/${g.length}</span></div>`);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    g.forEach(i => grid.append(missionEl(i, pend.has(i.id))));
+    list.append(grid);
   }
-  if (urg.length) list.append(section('s-urg', '🔴 Obrigatórias hoje', urg, pend));
-  const groups = [
-    ['P1', 's-p1', 'Inegociáveis'],
-    ['P2', 's-p2', 'Importantes'],
-    ['P3', 's-p3', 'Crescimento'],
-  ];
-  for (const [p, cls, label] of groups) {
-    const g = rest.filter(i => i.prioridade === p).sort(byTime);
-    if (g.length) list.append(section(cls, label, g, pend, p));
-  }
-  const p4 = rest.filter(i => i.prioridade === 'P4')
-    .sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
+
+  // cartas bônus
+  const p4 = rest.filter(i => i.prioridade === 'P4').sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
   if (p4.length) {
-    const unlocked = core.length === 0 || coreDone === core.length;
-    const s = section('s-p4' + (unlocked ? '' : ' p4-locked'), 'Bônus', p4, pend, 'P4',
-      unlocked ? 'Escolha uma, da mais fácil pra mais difícil.' : '🔒 Depois de fechar P1 a P3. Menu da mais fácil pra mais difícil.');
-    list.append(s);
+    list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--c4)"><img src="${CHAR.vik}" alt=""><h2>Cartas bônus</h2><span class="count">${p4.filter(i => i.status === 'feita').length}/${p4.length}</span></div>
+      <p class="sec-sub">${unlocked ? 'Liberadas! Da mais fácil pra mais difícil.' : '🔒 Liberam quando você fechar S, A e B. Da mais fácil pra mais difícil.'}</p>`);
+    const cards = document.createElement('div');
+    cards.className = 'cards' + (unlocked ? '' : ' locked');
+    p4.forEach((i, n) => {
+      const c = document.createElement('div');
+      c.className = 'card' + (i.status === 'feita' ? ' done' : '');
+      c.innerHTML = `<div class="n"><span>No.${String(n + 1).padStart(3, '0')}</span><span>C</span></div><b>${esc(i.tarefa)}</b><small>${i.esforco_min ? i.esforco_min + ' min' : ''}${i.local_rota ? ' · ' + esc(i.local_rota) : ''}</small>`;
+      c.onclick = () => toggleDone(i, c);
+      cards.append(c);
+    });
+    list.append(cards);
   }
+
   if (t.aClassificar?.length) list.append(classifySection(t.aClassificar));
 }
 
-function section(cls, label, items, pend, tag, sub) {
-  const s = document.createElement('div');
-  s.className = 'section ' + cls;
-  const done = items.filter(i => i.status === 'feita').length;
-  s.innerHTML = `<div class="section-head"><h2>${tag ? `<span class="tag">${tag}</span>` : ''}${label}</h2><span class="count">${done}/${items.length}</span></div>${sub ? `<p class="section-sub">${sub}</p>` : ''}`;
-  items.forEach(i => s.append(itemEl(i, pend.has(i.id))));
-  return s;
-}
-
-function itemEl(i, pending) {
+function missionEl(i, pending, full) {
   const el = document.createElement('div');
-  const c = { P1: 'var(--p1)', P2: 'var(--p2)', P3: 'var(--p3)', P4: 'var(--p4)' }[i.prioridade] || 'var(--p5)';
-  el.className = 'item' + (i.status === 'feita' ? ' done' : '') + (i.obrigatoria && i.status !== 'feita' ? ' urg' : '') + (pending ? ' pending' : '');
-  el.style.setProperty('--c', c);
+  el.className = 'm' + (i.status === 'feita' ? ' done' : '') + (pending ? ' pending' : '') + (full ? ' full' : '');
+  el.style.setProperty('--c', RCOLOR[i.prioridade] || 'var(--ink)');
   const meta = [];
-  if (i.inicio) meta.push(`<i class="time">${esc(i.inicio)}${i.fim ? '–' + esc(i.fim) : ''}</i>`);
+  if (i.inicio) meta.push(`<i>${esc(i.inicio)}${i.fim ? '–' + esc(i.fim) : ''}</i>`);
   if (i.esforco_min) meta.push(`<i>${i.esforco_min} min</i>`);
   if (i.local_rota) meta.push(`<i>📍 ${esc(i.local_rota)}</i>`);
   if (i.tipo === 'agenda') meta.push('<i>📅 agenda</i>');
-  if (i.notas) meta.push(`<i>${esc(i.notas)}</i>`);
   const canPostpone = i.tipo === 'tarefa' && i.status !== 'feita';
-  el.innerHTML = `<button class="check" aria-label="Marcar como feito"></button>
-    <div class="body"><div class="title">${esc(i.tarefa)}</div>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>
-    ${canPostpone ? '<button class="act">Adiar</button>' : ''}`;
-  $('.check', el).onclick = () => {
-    const feito = i.status !== 'feita';
-    el.classList.add('pop');
-    if (feito && navigator.vibrate) navigator.vibrate(18);
-    enqueue({ type: feito ? 'done' : 'undo', id: i.id, data: store.get(LS.today)?.hoje || isoDate(new Date()), tarefa: i.tarefa, prioridade: i.prioridade });
-  };
-  const act = $('.act', el);
-  if (act) act.onclick = () => {
+  el.innerHTML = `<span class="r">${RANK[i.prioridade] || '?'}</span><div class="t">${esc(i.tarefa)}</div>
+    ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
+    <div class="row">${canPostpone ? '<button class="post" type="button">ADIAR</button>' : ''}<span class="ck"></span></div>`;
+  el.onclick = e => { if (e.target.closest('.post')) return; toggleDone(i, el); };
+  const post = $('.post', el);
+  if (post) post.onclick = () => {
     enqueue({ type: 'postpone', id: i.id, data: store.get(LS.today)?.hoje || isoDate(new Date()) });
-    toast('Adiada. Duas adiadas viram P2.');
+    cutin('duque');
   };
   return el;
 }
 
-function classifySection(items) {
-  const s = document.createElement('div');
-  s.className = 'section s-cls';
-  s.innerHTML = `<div class="section-head"><h2><span class="tag">?</span>A classificar</h2><span class="count">${items.length}</span></div>
-    <p class="section-sub">O Claude classifica às 6h. Se quiser decidir agora, toque na prioridade.</p>`;
-  items.forEach(i => {
-    const el = document.createElement('div');
-    el.className = 'item';
-    el.innerHTML = `<div class="body"><div class="title">${esc(i.tarefa)}${i.classe === 'hoje' ? ' 🔴' : ''}</div>
-      <div class="prio-chips">${['P1', 'P2', 'P3', 'P4', 'P5'].map(p => `<button class="${p.toLowerCase()}" data-p="${p}">${p}</button>`).join('')}</div></div>`;
-    $$('.prio-chips button', el).forEach(b => b.onclick = () => enqueue({ type: 'update', id: i.id, fields: { prioridade: b.dataset.p } }));
-    s.append(el);
+function toggleDone(i, el) {
+  const feito = i.status !== 'feita';
+  el?.classList.add('pop');
+  if (feito && navigator.vibrate) navigator.vibrate(18);
+  const t = store.get(LS.today);
+  enqueue({ type: feito ? 'done' : 'undo', id: i.id, data: t?.hoje || isoDate(new Date()), tarefa: i.tarefa, prioridade: i.prioridade }).then(() => {
+    if (!feito) return;
+    const t2 = store.get(LS.today);
+    const core = (t2?.itens || []).filter(x => x.status !== 'adiada' && rank(x.prioridade) <= 3);
+    if (rank(i.prioridade) <= 3 && core.length && core.every(x => x.status === 'feita')) cutin('ryo', LINES.all[0]);
+    else cutin(whoFor(i));
   });
-  return s;
 }
 
-function setRing(f) {
-  $('#ringBar').style.strokeDashoffset = String(119.4 * (1 - f));
-  $('#ringText').textContent = Math.round(f * 100) + '%';
+function classifySection(items) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="sec-cap" style="--c:#8b8577"><span class="rank">?</span><h2>Missões sem rank</h2><span class="count">${items.length}</span></div>
+    <p class="sec-sub">O Claude ranqueia às 6h. Se quiser decidir agora, toque no rank.</p>`;
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  items.forEach(i => {
+    const el = document.createElement('div');
+    el.className = 'm full';
+    el.style.setProperty('--c', '#8b8577');
+    el.innerHTML = `<div class="t">${esc(i.tarefa)}${i.classe === 'hoje' ? ' 🔴' : ''}</div>
+      <div class="chips">${['P1', 'P2', 'P3', 'P4', 'P5'].map(p => `<button type="button" data-p="${p}" style="--c:${RCOLOR[p]}">${RANK[p]}</button>`).join('')}</div>`;
+    $$('.chips button', el).forEach(b => b.onclick = () => enqueue({ type: 'update', id: i.id, fields: { prioridade: b.dataset.p } }));
+    grid.append(el);
+  });
+  wrap.append(grid);
+  return wrap;
+}
+
+function setAura(f) {
+  $('#auraFill').style.width = Math.round(f * 100) + '%';
+  $('#auraTxt').textContent = Math.round(f * 100) + '%';
 }
 
 /* ---------- Inbox ---------- */
@@ -319,31 +404,60 @@ function setupInbox() {
     e.target.reset();
     $$('.seg').forEach(seg => $$('button', seg).forEach((x, idx) => x.classList.toggle('on', idx === 0)));
     renderRecent();
-    toast(navigator.onLine ? 'Capturada ✓' : 'Capturada offline ⚡ vai sincronizar depois');
+    cutin('vik', navigator.onLine ? 'Missão pregada no quadro!' : 'Sem sinal, mas anotei! Sobe quando voltar a conexão.');
     await enqueue({ type: 'add', task });
     $('#capText').focus();
   });
 }
 
-function markRecentSynced(opIdsOrTaskIds) {
-  // tarefas da fila saem quando sincronizam; marca tudo que não está mais pendente
+function markRecentSynced() {
   queue.all().then(ops => {
     const pendingTaskIds = new Set(ops.filter(o => o.type === 'add').map(o => o.task.id));
-    const recent = store.get(LS.recent, []).map(r => ({ ...r, synced: !pendingTaskIds.has(r.id) }));
-    store.set(LS.recent, recent);
+    store.set(LS.recent, store.get(LS.recent, []).map(r => ({ ...r, synced: !pendingTaskIds.has(r.id) })));
     renderRecent();
   });
 }
 
 function renderRecent() {
-  const ul = $('#recentList');
   const recent = store.get(LS.recent, []);
-  ul.innerHTML = recent.length ? recent.map(r =>
-    `<li><span>${r.classe === 'hoje' ? '🔴 ' : ''}${esc(r.tarefa)}${r.prioridade ? ` <b style="color:var(--${r.prioridade.toLowerCase()})">${r.prioridade}</b>` : ''}</span><small>${r.synced ? '✓ na planilha' : '⏳ na fila'}</small></li>`
+  $('#recentList').innerHTML = recent.length ? recent.map(r =>
+    `<li><span>${r.classe === 'hoje' ? '🔴 ' : ''}${esc(r.tarefa)}${r.prioridade ? ` <b style="color:${RCOLOR[r.prioridade]};-webkit-text-stroke:.6px var(--ink)">${RANK[r.prioridade]}</b>` : ''}</span><small>${r.synced ? '✓ NA PLANILHA' : '⏳ NA FILA'}</small></li>`
   ).join('') : '<li><span class="small">Nada ainda. O que está na sua cabeça agora?</span></li>';
 }
 
-/* ---------- Ajustes ---------- */
+/* ---------- Licença (ajustes) ---------- */
+function renderPhoto() {
+  const p = store.get(LS.photo);
+  [['#obPhoto', '#obPhotoHint'], ['#setPhoto', '#setPhotoHint']].forEach(([img, hint]) => {
+    $(img).classList.toggle('hidden', !p); $(hint).classList.toggle('hidden', !!p);
+    if (p) $(img).src = p;
+  });
+  const nome = api.cfg().nome || '';
+  if (document.activeElement !== $('#obName')) $('#obName').value = nome;
+  if (document.activeElement !== $('#setName')) $('#setName').value = nome;
+}
+
+function photoInput(sel) {
+  $(sel).addEventListener('change', e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); const S = 240;
+      c.width = S; c.height = Math.round(S * 1.2);
+      const ctx = c.getContext('2d');
+      const r = Math.max(c.width / img.width, c.height / img.height);
+      const w = img.width * r, h = img.height * r;
+      ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h);
+      store.set(LS.photo, c.toDataURL('image/jpeg', .8));
+      URL.revokeObjectURL(img.src);
+      renderPhoto();
+    };
+    img.src = URL.createObjectURL(f);
+  });
+}
+
+function saveName(v) { store.set(LS.cfg, { ...api.cfg(), nome: v.trim() }); renderHeader(); }
+
 async function renderSettings() {
   const cfg = api.cfg();
   $('#ver').textContent = VERSION;
@@ -352,11 +466,11 @@ async function renderSettings() {
   const ls = store.get(LS.lastSync);
   $('#setLastSync').textContent = ls ? new Date(ls).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
   const sheet = store.get(LS.today)?.planilha;
-  const a = $('#setSheet');
-  if (sheet) { a.href = sheet; a.classList.remove('hidden'); }
-  $('#notifState').textContent = !('Notification' in window) ? 'indisponível' : { granted: 'ativas', denied: 'bloqueadas', default: 'desativadas' }[Notification.permission];
+  if (sheet) { $('#setSheet').href = sheet; $('#setSheet').classList.remove('hidden'); }
+  $('#notifState').textContent = !('Notification' in window) ? 'INDISPONÍVEIS' : { granted: 'ATIVAS', denied: 'BLOQUEADAS', default: 'DESATIVADAS' }[Notification.permission];
   const failed = store.get(LS.failed, []);
   $('#failedOps').textContent = failed.length ? `${failed.length} operação(ões) falharam 5 vezes e foram descartadas. Última: ${failed.at(-1).erro}` : '';
+  renderPhoto();
 }
 
 function setupSettings() {
@@ -370,6 +484,8 @@ function setupSettings() {
   };
   $('#setNotif').onclick = askNotif;
   $('#setOnboarding').onclick = () => showOnboarding(0);
+  $('#setName').addEventListener('input', e => saveName(e.target.value));
+  photoInput('#setPhotoInput');
 }
 
 /* ---------- Onboarding ---------- */
@@ -380,22 +496,22 @@ function showOnboarding(start = 0) {
   const cfg = api.cfg();
   $('#obUrl').value = cfg.url || '';
   $('#obToken').value = cfg.token || '';
-  const slides = $$('.ob-slide');
-  $('#obDots').innerHTML = slides.map(() => '<i></i>').join('');
-  goSlide(start);
+  renderPhoto();
+  $('#obDots').innerHTML = $$('.ob-slide').map(() => '<i></i>').join('');
+  requestAnimationFrame(() => goSlide(start, false));
 }
 
-function goSlide(i) {
-  const slides = $$('.ob-slide');
-  obIndex = Math.max(0, Math.min(i, slides.length - 1));
-  $('#obTrack').scrollTo({ left: obIndex * $('#obTrack').clientWidth, behavior: 'smooth' });
+function goSlide(i, smooth = true) {
+  const n = $$('.ob-slide').length;
+  obIndex = Math.max(0, Math.min(i, n - 1));
+  $('#obTrack').scrollTo({ left: obIndex * $('#obTrack').clientWidth, behavior: smooth ? 'smooth' : 'auto' });
   updateObUi();
 }
 
 function updateObUi() {
   const n = $$('.ob-slide').length;
   $$('#obDots i').forEach((d, k) => d.classList.toggle('on', k === obIndex));
-  $('#obNext').textContent = obIndex === 0 ? 'Começar' : obIndex === n - 1 ? 'Entrar no app' : obIndex === 3 && !api.cfg().url ? 'Pular por agora' : 'Continuar';
+  $('#obNext').textContent = obIndex === n - 1 ? 'ENTRAR NA GUILDA →' : obIndex === 3 && !api.cfg().url ? 'PULAR POR AGORA →' : 'VIRAR A PÁGINA →';
 }
 
 function setupOnboarding() {
@@ -413,6 +529,7 @@ function setupOnboarding() {
     $('#app').classList.remove('hidden');
     renderAll();
     sync();
+    setTimeout(() => cutin('ryo', `Bem-vindo à guilda${api.cfg().nome ? ', ' + api.cfg().nome : ''}! Bora caçar!!`), 400);
   };
   $('#obTest').onclick = async () => {
     const cfg = { url: $('#obUrl').value.trim(), token: $('#obToken').value.trim() };
@@ -421,10 +538,12 @@ function setupOnboarding() {
     try {
       await api.get('ping', cfg);
       store.set(LS.cfg, { ...api.cfg(), ...cfg });
-      st.className = 'status-line ok'; st.textContent = 'Conectado à sua planilha ✓';
+      st.className = 'status-line ok'; st.textContent = 'Pacto selado. Planilha conectada ✓';
       updateObUi();
     } catch (e) { st.className = 'status-line err'; st.textContent = 'Não conectou: ' + e.message; }
   };
+  $('#obName').addEventListener('input', e => saveName(e.target.value));
+  photoInput('#obPhotoInput');
   $('#obNotif').onclick = askNotif;
   $('#obInstall').onclick = async () => {
     if (!deferredInstall) return;
@@ -449,7 +568,7 @@ async function askNotif() {
   if (p === 'granted') {
     const reg = await navigator.serviceWorker?.ready;
     reg?.showNotification('Prioridades', { body: 'Notificações ativas ✓', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png' });
-    $('#obNotif').textContent = 'Notificações ativas ✓';
+    $('#obNotif').textContent = 'NOTIFICAÇÕES ATIVAS ✓';
   } else toast('Notificações não permitidas');
 }
 
@@ -468,8 +587,8 @@ function setupTabs() {
 async function renderNet() {
   const b = $('#netBanner');
   const n = (await queue.all()).length;
-  if (!navigator.onLine) { b.textContent = `Offline. ${n ? n + ' alteração(ões) na fila; ' : ''}tudo sincroniza quando a conexão voltar.`; b.classList.remove('hidden'); }
-  else if (!api.cfg().url) { b.textContent = 'Planilha não conectada. Configure em Ajustes.'; b.classList.remove('hidden'); }
+  if (!navigator.onLine) { b.textContent = `SEM SINAL. ${n ? n + ' alteração(ões) na fila; ' : ''}tudo sobe quando a conexão voltar.`; b.classList.remove('hidden'); }
+  else if (!api.cfg().url) { b.textContent = 'Planilha não conectada. Configure na aba LICENÇA.'; b.classList.remove('hidden'); }
   else b.classList.add('hidden');
 }
 
@@ -480,7 +599,7 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 function pad(n) { return String(n).padStart(2, '0'); }
 function isoDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function localIso(d) { return `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
-function fmtDate(iso) { const [y, m, d] = iso.split('-'); return `${d}/${m}`; }
+function fmtDate(iso) { const [, m, d] = iso.split('-'); return `${d}/${m}`; }
 let toastT;
 function toast(msg) {
   const t = $('#toast');
@@ -492,6 +611,7 @@ function toast(msg) {
 window.addEventListener('online', () => { renderNet(); sync(); });
 window.addEventListener('offline', renderNet);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+setInterval(() => { if (document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) renderToday(); }, 60000);
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js');

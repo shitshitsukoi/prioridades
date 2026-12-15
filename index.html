@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0f1a">
-  <meta name="description" content="Suas prioridades do dia, já decididas.">
+  <meta name="theme-color" content="#14110f">
+  <meta name="description" content="Suas missões do dia, já ranqueadas.">
   <title>Prioridades</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -12,165 +12,192 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="2"/></filter>
+  </svg>
 
-  <!-- Onboarding -->
-  <section id="onboarding" class="screen hidden" aria-label="Boas-vindas">
+  <!-- ===== Onboarding ===== -->
+  <section id="onboarding" class="hidden" aria-label="Boas-vindas">
     <div class="ob-track" id="obTrack">
 
-      <article class="ob-slide">
-        <div class="ob-hero">
-          <div class="hero-ring"><div class="hero-core">☀️</div></div>
-        </div>
-        <h1>Seu dia,<br><span class="grad">já decidido.</span></h1>
-        <p>Toda manhã, às 6h, o Claude lê suas tarefas e sua agenda e monta o plano do dia. Você abre o app e só executa.</p>
-      </article>
-
-      <article class="ob-slide">
-        <h2>Cinco níveis.<br><span class="grad">Uma ordem clara.</span></h2>
-        <ul class="pyramid">
-          <li class="pl p1"><b>P1</b><span>Inegociáveis: SUSEME, academia, sono, comida e água, agenda</span></li>
-          <li class="pl p2"><b>P2</b><span>Prazo em até 7 dias ou consequência real</span></li>
-          <li class="pl p3"><b>P3</b><span>Inglês, leitura, saúde sem urgência</span></li>
-          <li class="pl p4"><b>P4</b><span>Bônus de 10–15 min, depois do resto</span></li>
-          <li class="pl p5"><b>P5</b><span>Projetos grandes, congelados até a prova</span></li>
-        </ul>
-        <p class="small">O que você marcar à mão sempre vence a regra.</p>
-      </article>
-
-      <article class="ob-slide">
-        <div class="ob-hero">
-          <div class="capture-demo">
-            <div class="cd-input"><span class="typing">Comprar pão no caminho da academia</span></div>
-            <div class="cd-chips"><i class="chip p4">P4</i><i class="chip">📍 rota academia</i></div>
-            <div class="cd-badge">⚡ salvo offline</div>
+      <!-- 1. Capítulo / licença -->
+      <article class="ob-slide page ob1">
+        <div class="k title"><span class="chap-no">Nº 001</span><span class="chap">CAPÍTULO 1</span><h1>O dia da<br>partida</h1></div>
+        <div class="k hero sun">
+          <div class="lines"></div>
+          <div class="box nar" style="left:10px;top:10px;right:90px">Todo caçador começa com uma licença. A sua é emitida hoje.</div>
+          <div class="license" id="obLicense">
+            <div class="lic-hd"><span>LICENÇA DE CAÇADOR</span><span class="star">★</span></div>
+            <label class="lic-photo" id="obPhotoWrap" title="Toque para escolher sua foto">
+              <img id="obPhoto" alt="" class="hidden"><span id="obPhotoHint">+ foto</span>
+              <input type="file" id="obPhotoInput" accept="image/*" hidden>
+            </label>
+            <div class="lic-info">
+              <small>TITULAR</small>
+              <input id="obName" class="lic-name" placeholder="Seu nome" autocomplete="given-name" maxlength="18">
+              <small>MISSÃO PRINCIPAL</small>
+              <b>SUSEME</b>
+            </div>
           </div>
+          <div class="sfx" style="right:10px;bottom:34px;transform:rotate(-10deg)">BAM!</div>
         </div>
-        <h2>Lembrou?<br><span class="grad">Joga na inbox.</span></h2>
-        <p>Captura em 3 segundos, mesmo sem internet. Quando a conexão volta, tudo vai pra planilha sozinho.</p>
+        <div class="k small sky"><div class="tone blue"></div><div class="box nar" style="left:8px;right:8px;top:18px">Toda manhã, às 6h, as missões chegam já ranqueadas.</div></div>
+        <div class="k small pink"><div class="lines pinkl" style="--x:30%;--y:75%"></div><div class="bal" style="left:10px;right:10px;top:20px;bottom:20px">Você só precisa executar!!</div></div>
       </article>
 
-      <article class="ob-slide">
-        <h2>Conecte sua<br><span class="grad">planilha.</span></h2>
-        <p class="small">Seus dados ficam no seu Google Drive, não no app. Cole aqui a URL do Apps Script (termina em <code>/exec</code>) e o token da aba Config.</p>
-        <label class="field"><span>URL do Apps Script</span>
-          <input id="obUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-        <label class="field"><span>Token</span>
-          <input id="obToken" type="text" placeholder="token da aba Config" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <button class="btn ghost" id="obTest">Testar conexão</button>
-        <p class="status-line" id="obStatus"></p>
+      <!-- 2. Guilda -->
+      <article class="ob-slide page ob2">
+        <div class="k title dark"><span class="chap-no">Nº 002</span><h1 class="mid">A guilda</h1><p class="title-sub">Cinco aliados. Cada um cuida de uma parte do seu dia.</p></div>
+        <div class="guild">
+          <div class="k gc" style="--c:var(--s)"><img src="chars/ryo.webp" alt="Ryo"><div class="gl"><b>RYO</b><span>Comemora as missões S</span></div></div>
+          <div class="k gc" style="--c:var(--b)"><img src="chars/nara.webp" alt="Nara"><div class="gl"><b>NARA</b><span>Comanda o AGORA e o estudo</span></div></div>
+          <div class="k gc" style="--c:var(--sky)"><img src="chars/boru.webp" alt="Boru"><div class="gl"><b>BORU</b><span>Água, comida e sono</span></div></div>
+          <div class="k gc" style="--c:var(--pink)"><img src="chars/vik.webp" alt="Vik"><div class="gl"><b>VIK</b><span>Cartas bônus e rotas</span></div></div>
+          <div class="k gc wide" style="--c:var(--c4)"><img src="chars/duque.webp" alt="Duque"><div class="gl"><b>DUQUE</b><span>Aparece quando você adia… e não perdoa.</span></div></div>
+        </div>
       </article>
 
-      <article class="ob-slide">
-        <div class="ob-hero"><div class="hero-ring bell"><div class="hero-core">🔔</div></div></div>
-        <h2>Último passo.</h2>
-        <p>Permita notificações e instale o app na tela inicial pra ele abrir como um app de verdade.</p>
-        <button class="btn ghost" id="obNotif">Permitir notificações</button>
-        <button class="btn ghost hidden" id="obInstall">Instalar na tela inicial</button>
-        <p class="small" id="obInstallHint">No Chrome: menu ⋮ → <b>Instalar app</b> (ou "Adicionar à tela inicial").</p>
+      <!-- 3. Ranks -->
+      <article class="ob-slide page ob3">
+        <div class="k title red"><span class="chap-no">Nº 003</span><h1 class="mid">Ranks das<br>missões</h1></div>
+        <div class="ranks">
+          <div class="k rk" style="--c:var(--s)"><b>S</b><span><strong>Inegociáveis.</strong> SUSEME, academia, sono, comida e água, compromissos.</span></div>
+          <div class="k rk" style="--c:var(--a)"><b>A</b><span><strong>Importantes.</strong> Prazo em até 7 dias ou consequência real.</span></div>
+          <div class="k rk" style="--c:var(--b)"><b>B</b><span><strong>Treino.</strong> Inglês, leitura, saúde sem urgência.</span></div>
+          <div class="k rk" style="--c:var(--c4)"><b>C</b><span><strong>Cartas bônus.</strong> 10–15 min, liberadas depois de S, A e B.</span></div>
+          <div class="k rk sealed"><b>✕</b><span><strong>Seladas.</strong> Projetos grandes, congelados até a prova.</span></div>
+        </div>
+        <div class="box nar foot">O que você marcar à mão sempre vence a regra.</div>
       </article>
 
+      <!-- 4. Conectar -->
+      <article class="ob-slide page ob4">
+        <div class="k title teal"><span class="chap-no">Nº 004</span><h1 class="mid">O pacto da<br>planilha</h1></div>
+        <div class="k connect">
+          <img class="avatar-corner" src="chars/nara.webp" alt="">
+          <div class="bal small-bal">Seus dados ficam no SEU Drive. Cola a URL e o token aqui.</div>
+          <label class="field"><span>URL do Apps Script (termina em /exec)</span>
+            <input id="obUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+          <label class="field"><span>Token (aba Config da planilha)</span>
+            <input id="obToken" type="text" placeholder="token" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <button class="btn ghost" id="obTest">TESTAR CONEXÃO</button>
+          <p class="status-line" id="obStatus"></p>
+        </div>
+      </article>
+
+      <!-- 5. Partida -->
+      <article class="ob-slide page ob5">
+        <div class="k hero sun tall">
+          <div class="lines"></div>
+          <img class="ryo-big" src="chars/ryo.webp" alt="Ryo">
+          <div class="bal" style="right:10px;top:12px;width:160px;height:96px">Licença na mão. Bora caçar!!</div>
+          <div class="sfx" style="left:12px;bottom:14px">VAI!!</div>
+        </div>
+        <div class="k finalbox">
+          <button class="btn ghost" id="obNotif">PERMITIR NOTIFICAÇÕES</button>
+          <button class="btn ghost hidden" id="obInstall">INSTALAR NA TELA INICIAL</button>
+          <p class="small" id="obInstallHint">No Chrome: menu ⋮ → <b>Instalar app</b>.</p>
+        </div>
+      </article>
     </div>
     <div class="ob-footer">
       <div class="dots" id="obDots"></div>
-      <button class="btn primary" id="obNext">Começar</button>
+      <button class="btn primary" id="obNext">VIRAR A PÁGINA →</button>
     </div>
   </section>
 
-  <!-- App -->
+  <!-- ===== App ===== -->
   <main id="app" class="hidden">
-    <header class="topbar">
-      <div>
-        <p class="eyebrow" id="dateLabel"></p>
-        <h1 id="greeting">Bom dia</h1>
+    <header class="head">
+      <div class="head-l">
+        <small id="licNo">LICENÇA DE CAÇADOR</small>
+        <h1 id="headTitle">MISSÕES<br>DO DIA</h1>
+        <div class="aura"><span>AURA</span><div class="aura-bar"><i id="auraFill"></i></div><span id="auraTxt">0%</span></div>
       </div>
-      <div class="ring" id="ring" title="Progresso P1–P3">
-        <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="19"/><circle class="bar" id="ringBar" cx="22" cy="22" r="19"/></svg>
-        <span id="ringText">0%</span>
-      </div>
+      <div class="datebox"><b id="dDay">--</b><span id="dMon">---</span><span id="dWk">---</span></div>
     </header>
 
     <div id="netBanner" class="banner hidden"></div>
 
-    <!-- Hoje -->
     <section class="view" id="view-hoje">
-      <div id="planNote" class="note hidden"></div>
+      <div id="planNote" class="box nar note hidden"></div>
       <div id="todayList"></div>
-      <div id="emptyToday" class="empty hidden">
-        <div class="empty-emoji">🌙</div>
-        <p>Nada carregado ainda. Puxe pra atualizar ou confira a conexão em Ajustes.</p>
+      <div id="emptyToday" class="k empty hidden">
+        <img src="chars/duque.webp" alt="">
+        <div class="bal" style="left:10px;right:10px;top:10px">Nenhuma missão carregada. Confere a conexão na sua Licença.</div>
       </div>
     </section>
 
-    <!-- Inbox -->
     <section class="view hidden" id="view-inbox">
-      <form id="captureForm" class="capture card">
-        <textarea id="capText" rows="2" placeholder="O que você precisa lembrar?" required></textarea>
-        <div class="cap-row">
-          <span class="cap-label">Prioridade</span>
-          <div class="seg" id="capPrio">
-            <button type="button" data-v="" class="on">Auto</button>
-            <button type="button" data-v="P1" class="p1">P1</button>
-            <button type="button" data-v="P2" class="p2">P2</button>
-            <button type="button" data-v="P3" class="p3">P3</button>
-            <button type="button" data-v="P4" class="p4">P4</button>
-            <button type="button" data-v="P5" class="p5">P5</button>
-          </div>
+      <form id="captureForm" class="k capture">
+        <div class="cap-head"><img src="chars/vik.webp" alt=""><div><small>REGISTRO</small><h2>NOVA MISSÃO</h2></div></div>
+        <textarea id="capText" rows="2" placeholder="O que está na sua cabeça agora?" required></textarea>
+        <span class="cap-label">RANK</span>
+        <div class="seg" id="capPrio">
+          <button type="button" data-v="" class="on">AUTO</button>
+          <button type="button" data-v="P1" style="--c:var(--s)">S</button>
+          <button type="button" data-v="P2" style="--c:var(--a)">A</button>
+          <button type="button" data-v="P3" style="--c:var(--b)">B</button>
+          <button type="button" data-v="P4" style="--c:var(--c4)">C</button>
+          <button type="button" data-v="P5" style="--c:#8b8577">SELADA</button>
         </div>
-        <div class="cap-row">
-          <span class="cap-label">Quando</span>
-          <div class="seg" id="capClasse">
-            <button type="button" data-v="backlog" class="on">Pode empurrar</button>
-            <button type="button" data-v="hoje">🔴 Hoje obrigatório</button>
-          </div>
+        <span class="cap-label">QUANDO</span>
+        <div class="seg" id="capClasse">
+          <button type="button" data-v="backlog" class="on">PODE EMPURRAR</button>
+          <button type="button" data-v="hoje" style="--c:var(--s)">🔴 HOJE, OBRIGATÓRIA</button>
         </div>
         <details class="more">
-          <summary>Mais detalhes</summary>
+          <summary>MAIS DETALHES</summary>
           <div class="grid2">
             <label class="field"><span>Prazo</span><input id="capPrazo" type="date"></label>
             <label class="field"><span>Horário</span><input id="capHora" type="time"></label>
-            <label class="field"><span>Local / rota</span><input id="capLocal" type="text" placeholder="ex: caminho da academia"></label>
+            <label class="field"><span>Local / rota</span><input id="capLocal" type="text" placeholder="caminho da academia"></label>
             <label class="field"><span>Esforço (min)</span><input id="capEsforco" type="number" min="1" max="600" inputmode="numeric" placeholder="15"></label>
           </div>
           <label class="field"><span>Notas</span><input id="capNotas" type="text"></label>
         </details>
-        <button class="btn primary full" type="submit">Capturar</button>
+        <button class="btn primary full" type="submit">PREGAR NO QUADRO</button>
       </form>
-
-      <h3 class="section-title">Capturadas recentemente</h3>
+      <div class="cap-title">REGISTRADAS AGORA HÁ POUCO</div>
       <ul id="recentList" class="recent"></ul>
     </section>
 
-    <!-- Ajustes -->
     <section class="view hidden" id="view-ajustes">
-      <div class="card settings">
-        <div class="set-row"><span>Conexão</span><b id="setConn">—</b></div>
-        <div class="set-row"><span>Na fila para sincronizar</span><b id="setQueue">0</b></div>
-        <div class="set-row"><span>Última sincronização</span><b id="setLastSync">—</b></div>
-        <button class="btn ghost full" id="setSync">Sincronizar agora</button>
-        <a class="btn ghost full hidden" id="setSheet" target="_blank" rel="noopener">Abrir planilha</a>
+      <div class="k license big-lic">
+        <div class="lic-hd"><span>LICENÇA DE CAÇADOR</span><span class="star">★</span></div>
+        <label class="lic-photo" title="Trocar foto"><img id="setPhoto" alt="" class="hidden"><span id="setPhotoHint">+ foto</span><input type="file" id="setPhotoInput" accept="image/*" hidden></label>
+        <div class="lic-info"><small>TITULAR</small><input id="setName" class="lic-name" maxlength="18"><small>MISSÃO PRINCIPAL</small><b>SUSEME</b></div>
       </div>
-      <div class="card settings">
+      <div class="k settings">
+        <div class="set-row"><span>Conexão</span><b id="setConn">—</b></div>
+        <div class="set-row"><span>Na fila pra sincronizar</span><b id="setQueue">0</b></div>
+        <div class="set-row"><span>Última sincronização</span><b id="setLastSync">—</b></div>
+        <button class="btn ghost full" id="setSync">SINCRONIZAR AGORA</button>
+        <a class="btn ghost full hidden" id="setSheet" target="_blank" rel="noopener">ABRIR PLANILHA</a>
+      </div>
+      <div class="k settings">
         <label class="field"><span>URL do Apps Script</span><input id="setUrl" type="url" autocomplete="off"></label>
         <label class="field"><span>Token</span><input id="setToken" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <button class="btn ghost full" id="setSave">Salvar e testar</button>
+        <button class="btn ghost full" id="setSave">SALVAR E TESTAR</button>
         <p class="status-line" id="setStatus"></p>
       </div>
-      <div class="card settings">
-        <button class="btn ghost full" id="setNotif">Notificações: <span id="notifState">—</span></button>
-        <button class="btn ghost full" id="setOnboarding">Rever a apresentação</button>
+      <div class="k settings">
+        <button class="btn ghost full" id="setNotif">NOTIFICAÇÕES: <span id="notifState">—</span></button>
+        <button class="btn ghost full" id="setOnboarding">REVER O CAPÍTULO 1</button>
         <p class="small" id="failedOps"></p>
       </div>
-      <p class="small center muted">Prioridades · Fase 1 · v<span id="ver"></span></p>
+      <p class="small center">Prioridades · v<span id="ver"></span></p>
     </section>
 
     <nav class="tabbar">
-      <button data-view="hoje" class="on"><span class="ti">☀️</span>Hoje</button>
-      <button data-view="inbox" class="cap-btn" aria-label="Inbox"><span class="ti plus">＋</span></button>
-      <button data-view="ajustes"><span class="ti">⚙️</span>Ajustes</button>
+      <button data-view="hoje" class="on">HOJE</button>
+      <button data-view="inbox" class="add" aria-label="Nova missão">＋</button>
+      <button data-view="ajustes">LICENÇA</button>
     </nav>
   </main>
 
+  <!-- reação dos personagens -->
+  <div id="cutin" class="cutin" aria-live="polite"><img id="cutinImg" alt=""><div class="cutin-bal" id="cutinTxt"></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
