@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.3.0';
+const VERSION = '2.3.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -214,6 +214,10 @@ const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas
 const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
 /* ---------- Tela Hoje ---------- */
+/* Sono, água/alimentação e o preparo do sono (telas, WhatsApp) são rank S, mas acontecem ao longo do dia ou à noite:
+ * não travam as cartas bônus. */
+const NAO_TRAVA = /^R-(sono|alimentacao|agua|telas|whats)/;
+const naoTrava = i => NAO_TRAVA.test(i.id) || /sono|dormir|deitar|água|agua|telas|whatsapp/i.test(i.tarefa || '');
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
 const byOrder = (a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || (a.inicio || '99:99').localeCompare(b.inicio || '99:99');
 const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -263,7 +267,8 @@ function renderToday() {
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
-  const unlocked = core.length === 0 || coreDone === core.length;
+  const gate = core.filter(i => !naoTrava(i));
+  const unlocked = gate.every(i => i.status === 'feita');
   setAura(core.length ? coreDone / core.length : 0);
   const sCore = itens.filter(i => i.prioridade === 'P1');
   if (t.hoje === todayIso()) markSClosed(t.hoje, sCore.length > 0 && sCore.every(i => i.status === 'feita'));
@@ -320,7 +325,7 @@ function renderToday() {
   const p4 = rest.filter(i => i.prioridade === 'P4').sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
   if (p4.length) {
     list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--c4)"><img src="${CHAR.vik}" alt=""><h2>Cartas bônus</h2><span class="count">${p4.filter(i => i.status === 'feita').length}/${p4.length}</span></div>
-      <p class="sec-sub">${unlocked ? 'Liberadas! Da mais fácil pra mais difícil.' : '🔒 Liberam quando você fechar S, A e B. Da mais fácil pra mais difícil.'}</p>`);
+      <p class="sec-sub">${unlocked ? 'Liberadas! Da mais fácil pra mais difícil.' : '🔒 Liberam quando você fechar S, A e B (sono e água não contam). Da mais fácil pra mais difícil.'}</p>`);
     const cards = document.createElement('div');
     cards.className = 'cards' + (unlocked ? '' : ' locked');
     p4.forEach((i, n) => {
@@ -388,7 +393,8 @@ function toggleDone(i, el) {
     if (!feito) return;
     const t2 = store.get(LS.today);
     const core = (t2?.itens || []).filter(x => x.status !== 'adiada' && rank(x.prioridade) <= 3);
-    if (rank(i.prioridade) <= 3 && core.length && core.every(x => x.status === 'feita')) cutin('ryo', LINES.all[0]);
+    const gate = core.filter(x => !naoTrava(x));
+    if (rank(i.prioridade) <= 3 && !naoTrava(i) && gate.length && gate.every(x => x.status === 'feita')) cutin('ryo', LINES.all[0]);
     else cutin(whoFor(i));
   });
 }
