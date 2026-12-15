@@ -350,3 +350,11 @@ input[type=date], input[type=time] { color-scheme: light; }
 .prow .meta i, .m .meta i { max-width: 100%; }
 .plist, .grid, .cards { min-width: 0; }
 .grid > *, .cards > * { min-width: 0; }
+
+/* remover (2 toques) */
+.rm { flex: none; border: 2px solid var(--ink); background: #fff; font: 900 .7rem Inter; padding: 3px 7px; color: var(--ink); }
+.rm.armed { background: var(--s); color: #fff; letter-spacing: .5px; }
+.m .row .rm { margin-left: auto; }
+.m .row .rm + .ck { margin-left: 6px; }
+.m.furia .rm { background: #000; color: #fff; border-color: var(--s); }
+.m.done .rm { visibility: hidden; }

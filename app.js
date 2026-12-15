@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.3.3';
+const VERSION = '2.4.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -372,6 +372,7 @@ function missionEl(i, pending, full) {
     ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
     <div class="row">${canPostpone ? '<button class="post" type="button">ADIAR</button>' : ''}<span class="ck"></span></div>`;
   el.onclick = e => { if (e.target.closest('.post')) return; toggleDone(i, el); };
+  if (canPostpone) $('.row', el).insertBefore(removeBtn(i), $('.ck', el));
   const post = $('.post', el);
   if (post) post.onclick = () => {
     const counts = store.get('prio.adiadas', {});
@@ -599,10 +600,22 @@ function fechamentoEl(itens, hoje) {
   if (rotinas.length) el.insertAdjacentHTML('beforeend', `<p class="small fecha-rot">Rotinas em aberto (voltam amanhã sozinhas): ${rotinas.map(r => esc(r.tarefa)).join(', ')}</p>`);
   return el;
 }
+/** Botão remover com 2 toques (sem janela de confirmação): 1º toque arma, 2º remove. */
+function removeBtn(i, after) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'rm'; b.textContent = '✕'; b.setAttribute('aria-label', 'Remover missão');
+  let armed;
+  b.onclick = e => {
+    e.stopPropagation();
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'REMOVER?'; armed = setTimeout(() => { b.classList.remove('armed'); b.textContent = '✕'; }, 3000); return; }
+    clearTimeout(armed); cancelTask(i); after?.();
+  };
+  return b;
+}
 function cancelTask(i) {
   const c = new Set(store.get('prio.canceladas', [])); c.add(i.id); store.set('prio.canceladas', [...c]);
   enqueue({ type: 'update', id: i.id, fields: { status: 'cancelada' } });
-  toast(`"${i.tarefa}" cancelada`);
+  toast(`"${i.tarefa}" removida`);
 }
 
 /* ---------- Pendências (tudo em aberto) ---------- */
@@ -661,6 +674,7 @@ async function renderPend() {
       row.className = 'prow'; row.style.setProperty('--c', RCOLOR[p] || '#8b8577');
       row.innerHTML = `<div class="pt"><b>${esc(t.tarefa)}</b>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}${t.notas ? `<small>${esc(t.notas)}</small>` : ''}</div><button type="button" class="ck" aria-label="Marcar como feita"></button>`;
       $('.ck', row).onclick = () => { row.classList.add('pop'); doneFromTasks(t); };
+      row.insertBefore(removeBtn(t, () => { renderPend(); renderToday(); }), $('.ck', row));
       ul.append(row);
     });
     box.append(ul);
