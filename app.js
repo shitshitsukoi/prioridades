@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.3.2';
+const VERSION = '2.3.3';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -927,7 +927,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible' && !$('#app').classList.contains('hidden')) renderToday(); }, 60000);
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js');
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  // versão nova instalada: recarrega uma vez sozinho, sem precisar fechar o app
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'sync') sync(); });
 }
 
