@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.5.1';
+const VERSION = '2.6.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -88,15 +88,15 @@ async function sync({ quiet = true } = {}) {
   try {
     const ops = await queue.all();
     if (ops.length) {
-      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img }) =>
-        ({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img })));
+      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img, rotina }) =>
+        ({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img, rotina })));
       const okIds = [], failed = store.get(LS.failed, []);
       for (const r of res.results) {
         const op = ops.find(o => o.opId === r.opId);
         if (r.ok) okIds.push(r.opId);
         else if (op) {
           op.attempts = (op.attempts || 0) + 1;
-          if (op.attempts >= 5) { okIds.push(op.opId); failed.push({ op, erro: r.erro, em: new Date().toISOString() }); }
+          if (op.attempts >= 5 && op.type !== 'rotina') { okIds.push(op.opId); failed.push({ op, erro: r.erro, em: new Date().toISOString() }); }
           else await queue.put(op);
         }
       }
@@ -125,9 +125,14 @@ async function sync({ quiet = true } = {}) {
 async function applyPendingToToday() {
   const t = store.get(LS.today);
   if (!t) return;
+  mergeExtras(t);
   const ops = await queue.all();
   const pend = new Set();
   for (const op of ops) {
+    if (op.type === 'rotina' && op.rotina?.ativa === 'sim' && t.hoje === todayIso() && !t.itens.some(i => i.id === op.rotina.id)) {
+      t.itens.push(rotinaItem(op.rotina));
+      pend.add(op.rotina.id);
+    }
     if (op.type === 'add') {
       const task = op.task;
       if (!t.itens.some(i => i.id === task.id)) {
@@ -163,6 +168,42 @@ async function applyPendingToToday() {
   }
   t._pending = [...pend];
   store.set(LS.today, t);
+}
+
+/**
+ * O plano das 6h é uma foto da manhã: tarefa criada depois (ex.: "Mercado" às 10h48) não estava nele e sumia
+ * do Hoje assim que sincronizava; marcada como feita, não aparecia em lugar nenhum pra desfazer.
+ * Aqui entram no Hoje: obrigatórias de hoje, tarefas criadas hoje, tarefas concluídas hoje e rotinas novas.
+ */
+function mergeExtras(t) {
+  if (!t.hoje || t.hoje !== todayIso()) return;
+  t.itens = t.itens || [];
+  const have = new Set(t.itens.map(i => i.id));
+  const dia = v => String(v || '').slice(0, 10);
+  for (const x of store.get('prio.tasks')?.tarefas || []) {
+    if (have.has(x.id) || !x.prioridade) continue;
+    const feitaHoje = x.status === 'feita' && dia(x.concluida_em) === t.hoje;
+    if (x.status !== 'aberta' && !feitaHoje) continue;
+    if (x.prioridade === 'P5' && !feitaHoje) continue;
+    if (x.classe !== 'hoje' && dia(x.criada_em) !== t.hoje && !feitaHoje) continue;
+    t.itens.push({ id: x.id, tarefa: x.tarefa, prioridade: x.prioridade === 'P5' ? 'P4' : x.prioridade, obrigatoria: x.classe === 'hoje',
+      inicio: x.horario || '', esforco_min: Number(x.esforco_min) || null, tipo: 'tarefa', notas: x.notas || '',
+      local_rota: x.local_rota || '', ordem: 100, status: feitaHoje ? 'feita' : 'aberta', _extra: true });
+    have.add(x.id);
+  }
+  for (const r of Object.values(store.get('prio.rotNovas', {}))) {
+    if (r.data === t.hoje && !have.has(r.id)) { t.itens.push(rotinaItem(r)); have.add(r.id); }
+  }
+}
+function rotinaItem(r) {
+  return { id: r.id, tarefa: r.tarefa, prioridade: r.prioridade || 'P1', obrigatoria: false, inicio: r.horario || '',
+    esforco_min: Number(r.duracao_min) || null, tipo: 'rotina', notas: r.notas || '', local_rota: '', ordem: 50, status: 'aberta' };
+}
+/** Rotinas (todo dia) que ele parou: somem do Hoje na hora, e o plano das 6h deixa de trazer. */
+function rotParadas() {
+  const s = new Set(store.get('prio.rotParadas', []));
+  (store.get('prio.tasks')?.rotinas || []).forEach(r => { if (String(r.ativa).toLowerCase() !== 'sim') s.add(r.id); });
+  return s;
 }
 
 async function enqueue(op) {
@@ -262,8 +303,8 @@ function renderToday() {
   else note.classList.add('hidden');
 
   const pend = new Set(t._pending || []);
-  const canc = canceladas();
-  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id));
+  const canc = canceladas(), parou = rotParadas();
+  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id));
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
@@ -392,6 +433,7 @@ function toggleDone(i, el) {
   xpSet(i.id, feito ? (XP_PTS[i.prioridade] || 10) : 0);
   enqueue({ type: feito ? 'done' : 'undo', id: i.id, data: t?.hoje || isoDate(new Date()), tarefa: i.tarefa, prioridade: i.prioridade }).then(() => {
     if (!feito) return;
+    setTimeout(() => toast(`"${i.tarefa}" feita`, { label: 'DESFAZER', fn: () => { const it = store.get(LS.today)?.itens?.find(x => x.id === i.id); if (it?.status === 'feita') toggleDone(it, null); } }), 50);
     const t2 = store.get(LS.today);
     const core = (t2?.itens || []).filter(x => x.status !== 'adiada' && rank(x.prioridade) <= 3);
     const gate = core.filter(x => !naoTrava(x));
@@ -540,7 +582,8 @@ function routeGroups(itens) {
     (out[key] ||= { nome: k, itens: [] }).itens.push({ ...i, _fromTasks: fromTasks });
   };
   itens.filter(i => i.status !== 'feita' && i.status !== 'adiada').forEach(i => add(i, false));
-  (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && t.prioridade !== 'P5' && !doneLocal().has(t.id)).forEach(t => add(t, true));
+  const noHoje = new Set(itens.map(i => i.id)); // feita/adiada no Hoje não volta pelas rotas
+  (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && t.prioridade !== 'P5' && !doneLocal().has(t.id) && !noHoje.has(t.id)).forEach(t => add(t, true));
   return Object.values(out);
 }
 function routeFor(item, groups) {
@@ -626,11 +669,22 @@ function doneFromTasks(t) {
   xpSet(t.id, XP_PTS[t.prioridade] || 10);
   cutin(whoFor(t));
   renderPend(); renderToday();
+  toast(`"${t.tarefa}" feita`, { label: 'DESFAZER', fn: () => undoFromTasks(t) });
+}
+function undoFromTasks(t) {
+  const s = doneLocal(); s.delete(t.id); store.set('prio.doneLocal', [...s]);
+  const cache = store.get('prio.tasks');
+  const c = cache?.tarefas?.find(x => x.id === t.id);
+  if (c) { c.status = 'aberta'; c.concluida_em = ''; store.set('prio.tasks', cache); }
+  xpSet(t.id, 0);
+  enqueue({ type: 'undo', id: t.id, data: todayIso(), tarefa: t.tarefa, prioridade: t.prioridade });
+  toast(`"${t.tarefa}" voltou pra lista`);
+  renderPend(); renderToday();
 }
 let pendFilter = 'todas';
 async function loadTasks() {
   if (!navigator.onLine || !api.cfg().url) return;
-  try { const j = await api.get('tasks'); store.set('prio.tasks', { tarefas: j.tarefas, em: Date.now() }); store.set('prio.doneLocal', []); }
+  try { const j = await api.get('tasks'); store.set('prio.tasks', { tarefas: j.tarefas, rotinas: j.rotinas || [], em: Date.now() }); store.set('prio.doneLocal', []); }
   catch (e) { console.warn(e); }
 }
 async function renderPend() {
@@ -654,7 +708,7 @@ async function renderPend() {
   const sortT = (a, b) => (a.classe === 'hoje' ? 0 : 1) - (b.classe === 'hoje' ? 0 : 1) || (a.prazo || '9999').localeCompare(b.prazo || '9999') || String(a.criada_em || '').localeCompare(String(b.criada_em || ''));
   const groups = [['P1', 'Rank S'], ['P2', 'Rank A'], ['P3', 'Rank B'], ['P4', 'Rank C · cartas bônus'], ['P5', 'Seladas até a prova'], ['', 'Sem rank']];
   box.innerHTML = '';
-  if (!ts.length) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.vik}" alt=""><p>${cache || q ? 'Nada aqui. Quadro limpo!' : 'Conecte-se pra carregar suas pendências.'}</p></div>`; return; }
+  if (!ts.length) box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.vik}" alt=""><p>${cache || q ? 'Nada aqui. Quadro limpo!' : 'Conecte-se pra carregar suas pendências.'}</p></div>`;
   for (const [p, label] of groups) {
     const g = ts.filter(t => (t.prioridade || '') === p).sort(sortT);
     if (!g.length) continue;
@@ -679,6 +733,66 @@ async function renderPend() {
     });
     box.append(ul);
   }
+  if (!q && pendFilter === 'todas') { feitasHojeEl(box, cache, ops, dl); todoDiaEl(box, cache, ops); }
+}
+/** Feitas hoje: tudo que ele marcou hoje, com DESFAZER (antes, tarefa fora do plano sumia sem volta). */
+function feitasHojeEl(box, cache, ops, dl) {
+  const hoje = todayIso();
+  const undone = new Set(), doneQ = new Set();
+  ops.forEach(o => { if (o.type === 'undo') { undone.add(o.id); doneQ.delete(o.id); } if (o.type === 'done') { doneQ.add(o.id); undone.delete(o.id); } });
+  const fs = (cache?.tarefas || []).filter(t => !undone.has(t.id) && ((t.status === 'feita' && String(t.concluida_em).slice(0, 10) === hoje) || dl.has(t.id) || doneQ.has(t.id)));
+  if (!fs.length) return;
+  box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:#2e9e5b"><span class="rank">✓</span><h2>Feitas hoje</h2><span class="count">${fs.length}</span></div>
+    <p class="sec-sub">Marcou sem querer? Toque em DESFAZER.</p>`);
+  const ul = document.createElement('div'); ul.className = 'plist';
+  fs.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'prow feita'; row.style.setProperty('--c', RCOLOR[t.prioridade] || '#8b8577');
+    row.innerHTML = `<div class="pt"><b>${esc(t.tarefa)}</b></div><button type="button" class="mini undo">↩ DESFAZER</button>`;
+    $('.undo', row).onclick = () => undoFromTasks(t);
+    ul.append(row);
+  });
+  box.append(ul);
+}
+/** Todo dia: rotinas ativas (vêm da aba Rotina). PARAR com 2 toques desativa a partir de agora. */
+function todoDiaEl(box, cache, ops) {
+  const parou = rotParadas();
+  const rs = (cache?.rotinas || []).filter(r => String(r.ativa).toLowerCase() === 'sim');
+  ops.filter(o => o.type === 'rotina' && o.rotina?.ativa === 'sim' && !rs.some(r => r.id === o.rotina.id)).forEach(o => rs.push({ ...o.rotina, _fila: true }));
+  Object.values(store.get('prio.rotNovas', {})).forEach(r => { if (!rs.some(x => x.id === r.id)) rs.push(r); });
+  const ativas = rs.filter(r => !parou.has(r.id));
+  if (!ativas.length) return;
+  box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">🔁</span><h2>Todo dia</h2><span class="count">${ativas.length}</span></div>
+    <p class="sec-sub">Entram sozinhas no plano das 6h. Quando não for mais todo dia, toque em PARAR.</p>`);
+  const ul = document.createElement('div'); ul.className = 'plist';
+  ativas.forEach(r => {
+    const meta = [];
+    if (r.horario) meta.push(`<i>${esc(r.horario)}</i>`);
+    if (r.duracao_min) meta.push(`<i>${esc(r.duracao_min)} min</i>`);
+    if (r.ate) meta.push(`<i>até ${fmtDate(r.ate)}</i>`);
+    if (r._fila) meta.push('<i>⏳ na fila</i>');
+    const row = document.createElement('div');
+    row.className = 'prow'; row.style.setProperty('--c', RCOLOR[r.prioridade] || 'var(--ink)');
+    row.innerHTML = `<div class="pt"><b>${esc(r.tarefa)}</b>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div><button type="button" class="mini stop">PARAR</button>`;
+    const b = $('.stop', row); let armed;
+    b.onclick = () => {
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'PARAR MESMO?'; armed = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'PARAR'; }, 3000); return; }
+      clearTimeout(armed); pararRotina(r);
+    };
+    ul.append(row);
+  });
+  box.append(ul);
+}
+function pararRotina(r) {
+  const s = new Set(store.get('prio.rotParadas', [])); s.add(r.id); store.set('prio.rotParadas', [...s]);
+  const novas = store.get('prio.rotNovas', {}); delete novas[r.id]; store.set('prio.rotNovas', novas);
+  enqueue({ type: 'rotina', rotina: { id: r.id, ativa: 'não' } });
+  toast(`"${r.tarefa}" não é mais todo dia`, { label: 'DESFAZER', fn: () => {
+    const s2 = new Set(store.get('prio.rotParadas', [])); s2.delete(r.id); store.set('prio.rotParadas', [...s2]);
+    const c = store.get('prio.tasks'); const x = c?.rotinas?.find(y => y.id === r.id); if (x) { x.ativa = 'sim'; store.set('prio.tasks', c); }
+    enqueue({ type: 'rotina', rotina: { id: r.id, ativa: 'sim' } }); renderPend();
+  } });
+  renderPend(); renderToday();
 }
 function setupPend() {
   $('#pendSearch').addEventListener('input', renderPend);
@@ -815,6 +929,7 @@ function setupInbox() {
     e.preventDefault();
     const text = $('#capText').value.trim();
     if (!text) return;
+    if ($('#capClasse .on')?.dataset.v === 'diaria') return criarRotina(e.target, text);
     const task = {
       id: uid(),
       tarefa: text,
@@ -839,9 +954,26 @@ function setupInbox() {
   });
 }
 
+/** "🔁 TODO DIA" no registro: vira uma linha na aba Rotina (sem período). Para tirar: Pendências > Todo dia > PARAR. */
+async function criarRotina(form, text) {
+  const slug = fold(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'rotina';
+  const r = { id: `R-${slug}-${uid().slice(0, 4)}`, tarefa: text, prioridade: $('#capPrio .on')?.dataset.v || 'P1',
+    horario: $('#capHora').value, duracao_min: $('#capEsforco').value, notas: $('#capNotas').value.trim(), ativa: 'sim', data: todayIso() };
+  const novas = store.get('prio.rotNovas', {}); novas[r.id] = r; store.set('prio.rotNovas', novas);
+  const recent = store.get(LS.recent, []);
+  recent.unshift({ id: r.id, tarefa: '🔁 ' + text, prioridade: r.prioridade, classe: 'diaria', synced: false, at: Date.now() });
+  store.set(LS.recent, recent.slice(0, 30));
+  form.reset();
+  $$('.seg').forEach(seg => $$('button', seg).forEach((x, idx) => x.classList.toggle('on', idx === 0)));
+  renderRecent();
+  cutin('vik', 'Todo dia, a partir de hoje! Pra tirar: Pendências › Todo dia › PARAR.');
+  await enqueue({ type: 'rotina', rotina: r });
+  $('#capText').focus();
+}
+
 function markRecentSynced() {
   queue.all().then(ops => {
-    const pendingTaskIds = new Set(ops.filter(o => o.type === 'add').map(o => o.task.id));
+    const pendingTaskIds = new Set(ops.flatMap(o => o.type === 'add' ? [o.task.id] : o.type === 'rotina' ? [o.rotina.id] : []));
     store.set(LS.recent, store.get(LS.recent, []).map(r => ({ ...r, synced: !pendingTaskIds.has(r.id) })));
     renderRecent();
   });
@@ -1045,10 +1177,17 @@ function isoDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
 function localIso(d) { return `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 function fmtDate(iso) { const [, m, d] = iso.split('-'); return `${d}/${m}`; }
 let toastT;
-function toast(msg) {
+function toast(msg, action) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+  t.classList.toggle('act', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); clearTimeout(toastT); action.fn(); };
+    t.append(b);
+  }
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2600);
 }
 
 /* ---------- Início ---------- */

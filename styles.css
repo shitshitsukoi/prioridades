@@ -442,3 +442,10 @@ input[type=date], input[type=time] { color-scheme: light; }
 .sz-h.t-fala .ci { width: 100%; border: 0; }
 .sz-w.t-fala .ci.z-olhos, .sz-w.t-fala .ci.z-rosto { width: 100%; }
 .sz-w.t-fala:has(.z-olhos) .qb, .sz-w.t-fala:has(.z-rosto) .qb { left: auto; width: 55%; }
+
+/* v2.6: desfazer no aviso, feitas hoje, todo dia */
+.toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; text-align: left; }
+.toast button { flex: none; background: var(--a); color: var(--ink); border: 2px solid #fff; font: 900 .7rem Inter; letter-spacing: 1px; padding: 6px 9px; }
+.prow.feita b { text-decoration: line-through; opacity: .6; }
+.prow .mini { margin-left: 0; flex: none; }
+.prow .mini.armed { background: var(--s); color: #fff; }
