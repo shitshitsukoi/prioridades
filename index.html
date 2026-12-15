@@ -51,9 +51,9 @@
         <div class="guild">
           <div class="k gc" style="--c:var(--s)"><img src="chars/ryo.webp" alt="Ryo"><div class="gl"><b>RYO</b><span>Comemora as missões S</span></div></div>
           <div class="k gc" style="--c:var(--b)"><img src="chars/nara.webp" alt="Nara"><div class="gl"><b>NARA</b><span>Comanda o AGORA e o estudo</span></div></div>
-          <div class="k gc" style="--c:var(--sky)"><img src="chars/boru.webp" alt="Boru"><div class="gl"><b>BORU</b><span>Água, comida e sono</span></div></div>
+          <div class="k gc" style="--c:var(--sky)"><img src="chars/boru.webp" alt="Boru"><div class="gl"><b>BORU</b><span>Água (2 × 1,5 L), comida e sono</span></div></div>
           <div class="k gc" style="--c:var(--pink)"><img src="chars/vik.webp" alt="Vik"><div class="gl"><b>VIK</b><span>Cartas bônus e rotas</span></div></div>
-          <div class="k gc" style="--c:var(--c4)"><img src="chars/duque.webp" alt="Duque"><div class="gl"><b>DUQUE</b><span>Provoca quando você adia</span></div></div>
+          <div class="k gc" style="--c:var(--c4)"><img src="chars/duque.webp" alt="Duque"><div class="gl"><b>DUQUE</b><span>Provoca quando adia e fecha o dia</span></div></div>
           <div class="k gc" style="--c:var(--s);background:#2a0a0a"><img src="chars/furia.webp" alt="Fúria"><div class="gl"><b>FÚRIA</b><span>Quando a missão estoura</span></div></div>
         </div>
       </article>
@@ -114,6 +114,7 @@
         <small id="licNo">LICENÇA DE CAÇADOR</small>
         <h1 id="headTitle">MISSÕES<br>DO DIA</h1>
         <div class="aura"><span>NEN</span><div class="aura-bar"><i id="auraFill"></i></div><span id="auraTxt">0%</span></div>
+        <div class="lvl"><b id="lvlName">ASPIRANTE</b><span id="lvlXp">0 XP</span><span id="lvlStreak"></span></div>
       </div>
       <div class="datebox"><b id="dDay">--</b><span id="dMon">---</span><span id="dWk">---</span></div>
     </header>
@@ -163,11 +164,39 @@
       <ul id="recentList" class="recent"></ul>
     </section>
 
+    <section class="view hidden" id="view-pend">
+      <div class="k pend-head">
+        <div class="tone"></div>
+        <small>QUADRO GERAL</small><h2>PENDÊNCIAS</h2>
+        <div class="pend-sub"><b id="pendCount">—</b><span id="pendWhen"></span><button type="button" id="pendRefresh" class="mini">↻ ATUALIZAR</button></div>
+      </div>
+      <input id="pendSearch" class="search" type="search" placeholder="Buscar missão, local, nota…" autocomplete="off">
+      <div class="seg" id="pendSeg">
+        <button type="button" data-v="todas" class="on">TODAS</button>
+        <button type="button" data-v="hoje" style="--c:var(--s)">🔴 HOJE</button>
+        <button type="button" data-v="prazo" style="--c:var(--a)">COM PRAZO</button>
+        <button type="button" data-v="local" style="--c:var(--pink)">📍 COM LOCAL</button>
+      </div>
+      <div id="pendList"></div>
+    </section>
+
     <section class="view hidden" id="view-ajustes">
       <div class="k license big-lic">
         <div class="lic-hd"><span>LICENÇA DE CAÇADOR</span><span class="star">★</span></div>
         <label class="lic-photo" title="Trocar foto"><img id="setPhoto" alt="" class="hidden"><span id="setPhotoHint">+ foto</span><input type="file" id="setPhotoInput" accept="image/*" hidden></label>
         <div class="lic-info"><small>TITULAR</small><input id="setName" class="lic-name" maxlength="18"><small>MISSÃO PRINCIPAL</small><b>SUSEME</b></div>
+        <div class="lic-rank-big lic-rank">—</div>
+      </div>
+      <div class="k settings lvlbox">
+        <small class="cap-label">NÍVEL DE CAÇADOR</small>
+        <h2 id="licLvl">ASPIRANTE</h2>
+        <div class="xpbar"><i id="licXpFill"></i></div>
+        <p class="small" id="licXpTxt"></p>
+        <p class="small" id="licStreak"></p>
+        <details class="more"><summary>COMO GANHAR XP</summary>
+          <p class="small">Missão S: 30 · A: 20 · B: 15 · carta bônus C: 10 · cada garrafa de água: 10 · fechar o dia com o Duque: 15.<br>
+          Níveis: Aspirante → C (300) → B (900) → A (1.800) → S (3.200) → SS (5.000) → ★ (7.500) → ★★ (11.000) → ★★★ (16.000).<br>
+          A sequência 🔥 conta os dias seguidos com todas as missões S fechadas. O XP fica guardado neste celular.</p></details>
       </div>
       <div class="k settings">
         <div class="set-row"><span>Conexão</span><b id="setConn">—</b></div>
@@ -192,6 +221,7 @@
 
     <nav class="tabbar">
       <button data-view="hoje" class="on">HOJE</button>
+      <button data-view="pend">PENDÊNCIAS</button>
       <button data-view="inbox" class="add" aria-label="Nova missão">＋</button>
       <button data-view="ajustes">LICENÇA</button>
     </nav>

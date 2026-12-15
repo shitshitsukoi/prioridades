@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.1.1';
+const VERSION = '2.2.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -104,11 +104,12 @@ async function sync({ quiet = true } = {}) {
       store.set(LS.failed, failed.slice(-20));
       markRecentSynced(okIds);
     }
-    const today = await api.get('today');
+    const [today] = await Promise.all([api.get('today'), loadTasks()]);
     store.set(LS.today, today);
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
     renderToday();
+    renderPend();
     if (!quiet) toast('Sincronizado ✓');
   } catch (e) {
     if (!quiet) toast('Não deu pra sincronizar: ' + e.message);
@@ -221,6 +222,7 @@ function renderHeader() {
   $('#dWk').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
   const nome = (api.cfg().nome || '').trim();
   $('#licNo').textContent = nome ? `LICENÇA · ${nome.toUpperCase()}` : 'LICENÇA DE CAÇADOR';
+  renderLevel();
 }
 
 function pickNow(itens) {
@@ -253,11 +255,16 @@ function renderToday() {
   else note.classList.add('hidden');
 
   const pend = new Set(t._pending || []);
-  const itens = (t.itens || []).filter(i => i.status !== 'adiada');
+  const canc = new Set(store.get('prio.canceladas', []));
+  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id));
+  const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
   const unlocked = core.length === 0 || coreDone === core.length;
   setAura(core.length ? coreDone / core.length : 0);
+  const sCore = itens.filter(i => i.prioridade === 'P1');
+  if (t.hoje === todayIso()) markSClosed(t.hoje, sCore.length > 0 && sCore.every(i => i.status === 'feita'));
+  renderLevel();
 
   // AGORA
   const now = pickNow(itens);
@@ -270,6 +277,8 @@ function renderToday() {
       <h3>${esc(now.item.tarefa)}</h3>
       ${now.item.inicio ? `<span class="when">${esc(now.item.inicio)}${now.item.fim ? '–' + esc(now.item.fim) : ''}</span>` : ''}
       <div class="sfx">FOCO!!</div>`;
+    const r = routeFor(now.item, routes);
+    if (r) el.insertAdjacentHTML('beforeend', `<div class="route-hint"><img src="${CHAR.vik}" alt=""><span>NO CAMINHO: ${r.itens.map(x => esc(x.tarefa)).join(' · ')}</span></div>`);
     el.onclick = () => toggleDone(now.item, null);
     list.append(el);
   } else if (unlocked && core.length) {
@@ -287,6 +296,8 @@ function renderToday() {
     list.append(box);
   }
 
+  list.append(aguaEl());
+
   const rest = itens.filter(i => !urgIds.has(i.id));
   const groups = [['P1', 'Inegociáveis'], ['P2', 'Importantes'], ['P3', 'Treino']];
   for (const [p, label] of groups) {
@@ -299,6 +310,8 @@ function renderToday() {
     g.forEach(i => grid.append(missionEl(i, pend.has(i.id))));
     list.append(grid);
   }
+
+  if (routes.length) list.append(rotasEl(routes));
 
   // cartas bônus
   const p4 = rest.filter(i => i.prioridade === 'P4').sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
@@ -318,6 +331,15 @@ function renderToday() {
   }
 
   if (t.aClassificar?.length) list.append(classifySection(t.aClassificar));
+
+  if (!stale && (new Date().getHours() >= 20 || store.get('prio.fecharDia') === t.hoje)) list.append(fechamentoEl(itens, t.hoje));
+  else if (!stale) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn ghost full fecha-btn';
+    b.innerHTML = `<img src="${CHAR.duque}" alt="">FECHAR O DIA COM O DUQUE`;
+    b.onclick = () => { store.set('prio.fecharDia', t.hoje); renderToday(); setTimeout(() => $('.fecha')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); };
+    list.append(b);
+  }
 
   const boom = itens.find(i => i.status !== 'feita' && isFuria(i));
   if (boom && store.get('prio.furiaDia') !== t.hoje) {
@@ -358,6 +380,7 @@ function toggleDone(i, el) {
   el?.classList.add('pop');
   if (feito && navigator.vibrate) navigator.vibrate(18);
   const t = store.get(LS.today);
+  xpSet(i.id, feito ? (XP_PTS[i.prioridade] || 10) : 0);
   enqueue({ type: feito ? 'done' : 'undo', id: i.id, data: t?.hoje || isoDate(new Date()), tarefa: i.tarefa, prioridade: i.prioridade }).then(() => {
     if (!feito) return;
     const t2 = store.get(LS.today);
@@ -389,6 +412,221 @@ function classifySection(items) {
 function setAura(f) {
   $('#auraFill').style.width = Math.round(f * 100) + '%';
   $('#auraTxt').textContent = Math.round(f * 100) + '%';
+}
+
+/* ---------- XP e nível de caçador (guardado no aparelho) ---------- */
+const XP_PTS = { P1: 30, P2: 20, P3: 15, P4: 10, P5: 10 };
+const LEVELS = [
+  ['ASPIRANTE', 0], ['CAÇADOR C', 300], ['CAÇADOR B', 900], ['CAÇADOR A', 1800], ['CAÇADOR S', 3200],
+  ['CAÇADOR SS', 5000], ['CAÇADOR ★', 7500], ['CAÇADOR ★★', 11000], ['CAÇADOR ★★★', 16000],
+];
+const xpDays = () => store.get('prio.xp', {});
+function xpTotal() { return Object.values(xpDays()).reduce((s, d) => s + Object.values(d.ids || {}).reduce((a, b) => a + b, 0), 0); }
+function levelOf(total) {
+  let i = 0; while (i + 1 < LEVELS.length && total >= LEVELS[i + 1][1]) i++;
+  const [name, min] = LEVELS[i]; const next = LEVELS[i + 1];
+  return { i, name, min, next: next?.[1] ?? null, nextName: next?.[0] ?? null, pct: next ? (total - min) / (next[1] - min) : 1 };
+}
+function xpSet(key, pts, date = todayIso()) {
+  const before = levelOf(xpTotal()).i;
+  const d = xpDays(); d[date] ||= { ids: {} };
+  if (pts) d[date].ids[key] = pts; else delete d[date].ids[key];
+  store.set('prio.xp', d);
+  const lv = levelOf(xpTotal());
+  renderLevel();
+  if (lv.i > before) setTimeout(() => cutin('ryo', `SUBIU DE NÍVEL!! Agora você é ${lv.name}!`), 2700);
+}
+function markSClosed(date, closed) {
+  const d = xpDays(); d[date] ||= { ids: {} };
+  if (!!d[date].s !== closed) { d[date].s = closed; store.set('prio.xp', d); }
+}
+function streak() {
+  const d = xpDays(); let n = 0; const day = new Date();
+  if (!d[isoDate(day)]?.s) day.setDate(day.getDate() - 1); // hoje ainda em aberto não quebra a sequência
+  while (d[isoDate(day)]?.s) { n++; day.setDate(day.getDate() - 1); }
+  return n;
+}
+function renderLevel() {
+  const total = xpTotal(), lv = levelOf(total), st = streak();
+  const fmt = n => n.toLocaleString('pt-BR');
+  $('#lvlName').textContent = lv.name;
+  $('#lvlXp').textContent = fmt(total) + ' XP';
+  $('#lvlStreak').textContent = st ? `🔥 ${st}` : '';
+  $('#licLvl').textContent = lv.name;
+  $('#licXpFill').style.width = Math.round(lv.pct * 100) + '%';
+  $('#licXpTxt').textContent = lv.next ? `${fmt(total)} / ${fmt(lv.next)} XP · falta ${fmt(lv.next - total)} pra ${lv.nextName}` : `${fmt(total)} XP · nível máximo`;
+  $('#licStreak').textContent = st ? `🔥 ${st} dia(s) seguidos com o rank S fechado` : 'Feche todas as missões S hoje pra começar sua sequência.';
+  $$('.lic-rank').forEach(el => el.textContent = lv.i ? lv.name.replace('CAÇADOR ', '') : '');
+}
+
+/* ---------- Água do Boru: 2 garrafas de 1,5 L ---------- */
+function aguaHoje() { return store.get('prio.agua', {})[todayIso()] || [false, false]; }
+function toggleGarrafa(n) {
+  const all = store.get('prio.agua', {}); const hoje = todayIso();
+  const g = all[hoje] || [false, false];
+  g[n] = !g[n]; all[hoje] = g; store.set('prio.agua', all);
+  const id = 'R-agua-' + (n + 1);
+  enqueue({ type: g[n] ? 'done' : 'undo', id, data: hoje, tarefa: `Água: garrafa ${n + 1} (1,5 L)`, prioridade: 'P1' });
+  xpSet(id, g[n] ? 10 : 0);
+  if (g[n]) { navigator.vibrate?.(18); cutin('boru', g[0] && g[1] ? '3 LITROS!! Hidratado é outro nível.' : 'Metade feita! Mais 1,5 L e fecha.'); }
+}
+function aguaEl() {
+  const g = aguaHoje(); const litros = (g.filter(Boolean).length * 1.5).toLocaleString('pt-BR');
+  const el = document.createElement('div');
+  el.className = 'k agua';
+  el.innerHTML = `<div class="tone blue"></div><img src="${CHAR.boru}" alt="">
+    <div class="agua-r"><b>ÁGUA · ${litros} / 3 L</b><div class="bots">${g.map((f, n) =>
+      `<button type="button" class="bot${f ? ' full' : ''}" aria-label="Garrafa ${n + 1}"><i></i><span>${n + 1}ª · 1,5 L</span></button>`).join('')}</div></div>`;
+  $$('.bot', el).forEach((b, n) => b.onclick = () => { toggleGarrafa(n); renderToday(); });
+  return el;
+}
+
+/* ---------- Rotas da Vik ---------- */
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const words = s => fold(s).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !['caminho', 'rota', 'perto', 'antes', 'depois', 'volta'].includes(w));
+function routeGroups(itens) {
+  const canc = new Set(store.get('prio.canceladas', []));
+  const seen = new Set(); const out = {};
+  const add = (i, fromTasks) => {
+    if (!i.local_rota || seen.has(i.id) || canc.has(i.id)) return;
+    seen.add(i.id);
+    const k = i.local_rota.trim(); const key = fold(k);
+    (out[key] ||= { nome: k, itens: [] }).itens.push({ ...i, _fromTasks: fromTasks });
+  };
+  itens.filter(i => i.status !== 'feita' && i.status !== 'adiada').forEach(i => add(i, false));
+  (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && t.prioridade !== 'P5' && !doneLocal().has(t.id)).forEach(t => add(t, true));
+  return Object.values(out);
+}
+function routeFor(item, groups) {
+  const w = new Set(words(item.tarefa));
+  return groups.find(g => words(g.nome).some(x => w.has(x)) && !g.itens.some(x => x.id === item.id));
+}
+function rotasEl(groups) {
+  const el = document.createElement('div');
+  el.className = 'k rotas';
+  el.innerHTML = `<div class="rot-hd"><img src="${CHAR.vik}" alt=""><div><small>VIK</small><h2>ROTAS</h2><span>Já que vai passar por lá, resolve no caminho.</span></div></div>`;
+  groups.forEach(g => {
+    const box = document.createElement('div');
+    box.className = 'rota';
+    box.innerHTML = `<b>📍 ${esc(g.nome)}</b><div class="rchips"></div>`;
+    g.itens.forEach(i => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'rchip'; c.style.setProperty('--c', RCOLOR[i.prioridade] || 'var(--ink)');
+      c.innerHTML = `<span>${RANK[i.prioridade] || '?'}</span>${esc(i.tarefa)}`;
+      c.onclick = () => i._fromTasks ? doneFromTasks(i) : toggleDone(i, c);
+      $('.rchips', box).append(c);
+    });
+    el.append(box);
+  });
+  return el;
+}
+
+/* ---------- Fechamento do dia com o Duque ---------- */
+function fechamentoEl(itens, hoje) {
+  const canc = new Set(store.get('prio.canceladas', []));
+  const sobras = itens.filter(i => i.tipo === 'tarefa' && i.status !== 'feita' && !canc.has(i.id) && (rank(i.prioridade) <= 3 || i.obrigatoria)); // cartas bônus não cobram
+  const rotinas = itens.filter(i => i.tipo !== 'tarefa' && i.status !== 'feita' && i.tipo !== 'agenda');
+  const el = document.createElement('div');
+  el.className = 'k fecha';
+  if (!sobras.length) {
+    if (!xpDays()[hoje]?.ids?.fechamento) setTimeout(() => { xpSet('fechamento', 15, hoje); cutin('duque', 'Contas acertadas. Hm… até que você não decepcionou hoje. +15 XP'); }, 300);
+    el.innerHTML = `<img src="${CHAR.duque}" alt=""><div class="fecha-r"><small>FECHAMENTO</small><h2>DIA FECHADO</h2>
+      <p>${rotinas.length ? 'Rotinas que ficaram: ' + rotinas.map(r => esc(r.tarefa)).join(', ') + '. Amanhã elas voltam sozinhas.' : 'Nada sobrando. Vai dormir, caçador.'}</p><span class="xpb">+15 XP</span></div>`;
+    return el;
+  }
+  el.innerHTML = `<img src="${CHAR.duque}" alt=""><div class="fecha-r"><small>FECHAMENTO</small><h2>ACERTO DE CONTAS</h2>
+    <p>Sobraram ${sobras.length}. Decide uma por uma: fez, fica pra amanhã ou cancela de vez.</p></div><div class="fecha-l"></div>`;
+  sobras.forEach(i => {
+    const row = document.createElement('div');
+    row.className = 'frow';
+    row.innerHTML = `<span class="r" style="--c:${RCOLOR[i.prioridade]}">${RANK[i.prioridade] || '?'}</span><b>${esc(i.tarefa)}</b>
+      <div class="fbtn"><button data-a="fiz">FIZ</button><button data-a="amanha">AMANHÃ</button><button data-a="cancel">CANCELAR</button></div>`;
+    $('[data-a=fiz]', row).onclick = () => toggleDone(i, row);
+    $('[data-a=amanha]', row).onclick = () => {
+      const counts = store.get('prio.adiadas', {}); counts[i.id] = (counts[i.id] || 0) + 1; store.set('prio.adiadas', counts);
+      enqueue({ type: 'postpone', id: i.id, data: hoje });
+      toast(`"${i.tarefa}" vai pra amanhã`);
+    };
+    $('[data-a=cancel]', row).onclick = () => cancelTask(i);
+    $('.fecha-l', el).append(row);
+  });
+  if (rotinas.length) el.insertAdjacentHTML('beforeend', `<p class="small fecha-rot">Rotinas em aberto (voltam amanhã sozinhas): ${rotinas.map(r => esc(r.tarefa)).join(', ')}</p>`);
+  return el;
+}
+function cancelTask(i) {
+  const c = new Set(store.get('prio.canceladas', [])); c.add(i.id); store.set('prio.canceladas', [...c]);
+  enqueue({ type: 'update', id: i.id, fields: { status: 'cancelada' } });
+  toast(`"${i.tarefa}" cancelada`);
+}
+
+/* ---------- Pendências (tudo em aberto) ---------- */
+const doneLocal = () => new Set(store.get('prio.doneLocal', []));
+function doneFromTasks(t) {
+  const s = doneLocal(); s.add(t.id); store.set('prio.doneLocal', [...s].slice(-200));
+  enqueue({ type: 'done', id: t.id, data: todayIso(), tarefa: t.tarefa, prioridade: t.prioridade });
+  xpSet(t.id, XP_PTS[t.prioridade] || 10);
+  cutin(whoFor(t));
+  renderPend(); renderToday();
+}
+let pendFilter = 'todas';
+async function loadTasks() {
+  if (!navigator.onLine || !api.cfg().url) return;
+  try { const j = await api.get('tasks'); store.set('prio.tasks', { tarefas: j.tarefas, em: Date.now() }); store.set('prio.doneLocal', []); }
+  catch (e) { console.warn(e); }
+}
+async function renderPend() {
+  const box = $('#pendList'); if (!box) return;
+  const cache = store.get('prio.tasks');
+  const canc = new Set(store.get('prio.canceladas', [])), dl = doneLocal();
+  let ts = (cache?.tarefas || []).filter(t => t.status === 'aberta' && !canc.has(t.id) && !dl.has(t.id));
+  // tarefas novas que ainda estão na fila
+  const ops = await queue.all();
+  ops.filter(o => o.type === 'add' && !ts.some(t => t.id === o.task.id)).forEach(o => ts.push({ ...o.task, status: 'aberta', adiamentos: '0', _fila: true }));
+  ops.filter(o => o.type === 'done').forEach(o => { ts = ts.filter(t => t.id !== o.id); });
+  ops.filter(o => o.type === 'update' && o.fields?.prioridade).forEach(o => { const t = ts.find(x => x.id === o.id); if (t) t.prioridade = o.fields.prioridade; });
+  const q = fold($('#pendSearch').value.trim());
+  if (q) ts = ts.filter(t => fold(t.tarefa + ' ' + (t.notas || '') + ' ' + (t.local_rota || '')).includes(q));
+  if (pendFilter === 'hoje') ts = ts.filter(t => t.classe === 'hoje');
+  if (pendFilter === 'prazo') ts = ts.filter(t => t.prazo);
+  if (pendFilter === 'local') ts = ts.filter(t => t.local_rota);
+  $('#pendCount').textContent = `${ts.length} EM ABERTO`;
+  $('#pendWhen').textContent = cache?.em ? 'Atualizado ' + new Date(cache.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Ainda não carregado';
+  const hoje = todayIso();
+  const sortT = (a, b) => (a.classe === 'hoje' ? 0 : 1) - (b.classe === 'hoje' ? 0 : 1) || (a.prazo || '9999').localeCompare(b.prazo || '9999') || String(a.criada_em || '').localeCompare(String(b.criada_em || ''));
+  const groups = [['P1', 'Rank S'], ['P2', 'Rank A'], ['P3', 'Rank B'], ['P4', 'Rank C · cartas bônus'], ['P5', 'Seladas até a prova'], ['', 'Sem rank']];
+  box.innerHTML = '';
+  if (!ts.length) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.vik}" alt=""><p>${cache || q ? 'Nada aqui. Quadro limpo!' : 'Conecte-se pra carregar suas pendências.'}</p></div>`; return; }
+  for (const [p, label] of groups) {
+    const g = ts.filter(t => (t.prioridade || '') === p).sort(sortT);
+    if (!g.length) continue;
+    box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:${RCOLOR[p] || '#8b8577'}"><span class="rank">${RANK[p] || '?'}</span><h2>${label}</h2><span class="count">${g.length}</span></div>`);
+    const ul = document.createElement('div'); ul.className = 'plist';
+    g.forEach(t => {
+      const meta = [];
+      if (t.classe === 'hoje') meta.push('<i class="hot">🔴 HOJE</i>');
+      if (t.prazo) { const d = Math.round((new Date(t.prazo + 'T12:00') - new Date(hoje + 'T12:00')) / 864e5);
+        meta.push(`<i class="${d < 0 ? 'late' : d <= 7 ? 'soon' : ''}">⏰ ${fmtDate(t.prazo)} · ${d < 0 ? 'venceu' : d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' d'}</i>`); }
+      const ad = parseInt(t.adiamentos, 10) || 0; if (ad) meta.push(`<i class="${ad >= 3 ? 'late' : ''}">adiada ${ad}x</i>`);
+      if (t.local_rota) meta.push(`<i>📍 ${esc(t.local_rota)}</i>`);
+      if (t.horario) meta.push(`<i>${esc(t.horario)}</i>`);
+      if (t.esforco_min) meta.push(`<i>${esc(t.esforco_min)} min</i>`);
+      if (t._fila) meta.push('<i>⏳ na fila</i>');
+      const row = document.createElement('div');
+      row.className = 'prow'; row.style.setProperty('--c', RCOLOR[p] || '#8b8577');
+      row.innerHTML = `<div class="pt"><b>${esc(t.tarefa)}</b>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}${t.notas ? `<small>${esc(t.notas)}</small>` : ''}</div><button type="button" class="ck" aria-label="Marcar como feita"></button>`;
+      $('.ck', row).onclick = () => { row.classList.add('pop'); doneFromTasks(t); };
+      ul.append(row);
+    });
+    box.append(ul);
+  }
+}
+function setupPend() {
+  $('#pendSearch').addEventListener('input', renderPend);
+  $('#pendSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    pendFilter = b.dataset.v; $$('#pendSeg button').forEach(x => x.classList.toggle('on', x === b)); renderPend();
+  });
+  $('#pendRefresh').onclick = async () => { await loadTasks(); renderPend(); toast(navigator.onLine ? 'Pendências atualizadas ✓' : 'Sem sinal: mostrando a última cópia'); };
 }
 
 /* ---------- Inbox ---------- */
@@ -594,6 +832,7 @@ function setupTabs() {
     $$('.tabbar button').forEach(x => x.classList.toggle('on', x === b));
     $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
     if (v === 'inbox') setTimeout(() => $('#capText').focus(), 50);
+    if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }
     if (v === 'ajustes') { const c = api.cfg(); $('#setUrl').value = c.url || ''; $('#setToken').value = c.token || ''; renderSettings(); }
     window.scrollTo({ top: 0 });
   });
@@ -607,11 +846,12 @@ async function renderNet() {
   else b.classList.add('hidden');
 }
 
-function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); }
+function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); }
 
 /* ---------- Utilidades ---------- */
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function pad(n) { return String(n).padStart(2, '0'); }
+function todayIso() { return isoDate(new Date()); }
 function isoDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function localIso(d) { return `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 function fmtDate(iso) { const [, m, d] = iso.split('-'); return `${d}/${m}`; }
@@ -637,6 +877,7 @@ setupTabs();
 setupInbox();
 setupSettings();
 setupOnboarding();
+setupPend();
 
 if (!api.cfg().onboarded) showOnboarding(0);
 else {
