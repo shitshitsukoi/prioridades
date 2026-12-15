@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -176,13 +176,14 @@ async function enqueue(op) {
 /* ---------- Elenco e ranks ---------- */
 const RANK = { P1: 'S', P2: 'A', P3: 'B', P4: 'C', P5: '✕' };
 const RCOLOR = { P1: 'var(--s)', P2: 'var(--a)', P3: 'var(--b)', P4: 'var(--c4)', P5: '#8b8577' };
-const CHAR = { ryo: 'chars/ryo.webp', nara: 'chars/nara.webp', boru: 'chars/boru.webp', vik: 'chars/vik.webp', duque: 'chars/duque.webp' };
+const CHAR = { ryo: 'chars/ryo.webp', nara: 'chars/nara.webp', boru: 'chars/boru.webp', vik: 'chars/vik.webp', duque: 'chars/duque.webp', furia: 'chars/furia.webp' };
 const LINES = {
   ryo: ['Missão S fechada!! Ninguém segura!', 'Isso! Mais uma no bolso!', 'É assim que caçador treina!'],
   nara: ['Bloco feito. Respira e segue.', 'Foco é treino. Mandou bem.', 'Constância vence talento.'],
   boru: ['Corpo cuidado, cabeça funciona.', 'Boa! Hidratado é outro nível.', 'Descansar também é missão.'],
   vik: ['Carta coletada! Próxima rota?', 'Bônus no bolso!', 'Caminho otimizado!'],
   duque: ['Adiou de novo? Que decepcionante…', 'Hm… eu vou lembrar disso.', 'Fugir também cansa, caçador.'],
+  furia: ['Adiou de novo… AGORA NÃO TEM MAIS FUGA.', 'Essa missão estourou. Resolve HOJE.', 'Chega de adiar. FAZ.'],
   all: ['P1 a P3 fechadas!! Agora as cartas bônus são suas!'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -204,6 +205,9 @@ function cutin(who, text) {
   clearTimeout(cutT);
   cutT = setTimeout(() => el.classList.remove('show'), 2600);
 }
+
+/* Missão estourada: o agente das 6h escreve "ESTOUROU" nas notas (P2 não feita que virou P1 ou adiada 3x). */
+const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3;
 
 /* ---------- Tela Hoje ---------- */
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
@@ -314,17 +318,25 @@ function renderToday() {
   }
 
   if (t.aClassificar?.length) list.append(classifySection(t.aClassificar));
+
+  const boom = itens.find(i => i.status !== 'feita' && isFuria(i));
+  if (boom && store.get('prio.furiaDia') !== t.hoje) {
+    store.set('prio.furiaDia', t.hoje);
+    setTimeout(() => cutin('furia', `"${boom.tarefa}" estourou. Hoje não tem fuga.`), 600);
+  }
 }
 
 function missionEl(i, pending, full) {
   const el = document.createElement('div');
-  el.className = 'm' + (i.status === 'feita' ? ' done' : '') + (pending ? ' pending' : '') + (full ? ' full' : '');
+  const furia = isFuria(i) && i.status !== 'feita';
+  el.className = 'm' + (i.status === 'feita' ? ' done' : '') + (pending ? ' pending' : '') + (full ? ' full' : '') + (furia ? ' furia' : '');
   el.style.setProperty('--c', RCOLOR[i.prioridade] || 'var(--ink)');
   const meta = [];
   if (i.inicio) meta.push(`<i>${esc(i.inicio)}${i.fim ? '–' + esc(i.fim) : ''}</i>`);
   if (i.esforco_min) meta.push(`<i>${i.esforco_min} min</i>`);
   if (i.local_rota) meta.push(`<i>📍 ${esc(i.local_rota)}</i>`);
   if (i.tipo === 'agenda') meta.push('<i>📅 agenda</i>');
+  if (furia) meta.push('<i class="boom">ESTOUROU</i>');
   const canPostpone = i.tipo === 'tarefa' && i.status !== 'feita';
   el.innerHTML = `<span class="r">${RANK[i.prioridade] || '?'}</span><div class="t">${esc(i.tarefa)}</div>
     ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
@@ -332,8 +344,11 @@ function missionEl(i, pending, full) {
   el.onclick = e => { if (e.target.closest('.post')) return; toggleDone(i, el); };
   const post = $('.post', el);
   if (post) post.onclick = () => {
+    const counts = store.get('prio.adiadas', {});
+    counts[i.id] = (counts[i.id] || 0) + 1;
+    store.set('prio.adiadas', counts);
     enqueue({ type: 'postpone', id: i.id, data: store.get(LS.today)?.hoje || isoDate(new Date()) });
-    cutin('duque');
+    cutin(counts[i.id] >= 3 ? 'furia' : 'duque');
   };
   return el;
 }

@@ -257,3 +257,11 @@ input[type=date], input[type=time] { color-scheme: light; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* missão estourada (Fúria) */
+.m.furia { background: linear-gradient(160deg, #2a0a0a, #5c0f12); color: #fff; border-color: #000; box-shadow: 4px 4px 0 var(--s), 0 0 0 2px var(--s); }
+.m.furia .t { color: #fff; }
+.m.furia::before { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 85% 15%, rgba(255,75,62,.25) 0 1deg, transparent 1deg 5deg); pointer-events: none; }
+.m.furia .meta i { background: #000; color: #fff; border-color: var(--s); }
+.m.furia .meta i.boom { background: var(--s); font-weight: 900; }
+.m.furia .post { background: #000; color: #fff; border-color: var(--s); }
