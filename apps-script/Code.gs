@@ -20,8 +20,9 @@ const COLS = {
     'tipo', 'status', 'notas', 'gerado_em', 'gerado_por'],
   Log: ['registrado_em', 'data', 'tarefa_id', 'tarefa', 'prioridade', 'acao', 'origem'],
   Rotina: ['id', 'tarefa', 'prioridade', 'horario', 'duracao_min', 'dias', 'ativa', 'ate', 'notas'],
+  Historia: ['arco', 'capitulo', 'de', 'ate', 'titulo', 'quadros', 'numeros', 'prompt_capa', 'gerado_em', 'imagem'],
 };
-const SHEET = { Tarefas: 'Tarefas', Plano: 'Plano do dia', Log: 'Log', Rotina: 'Rotina', Config: 'Config' };
+const SHEET = { Tarefas: 'Tarefas', Plano: 'Plano do dia', Log: 'Log', Rotina: 'Rotina', Config: 'Config', Historia: 'História' };
 
 /* ---------- HTTP ---------- */
 
@@ -32,6 +33,13 @@ function doGet(e) {
     if (p.action === 'ping') return { ok: true, hoje: today_(), planilha: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
     if (p.action === 'today') return { ok: true, ...buildToday_(today_()) };
     if (p.action === 'tasks') return { ok: true, tarefas: readTable_('Tarefas') };
+    if (p.action === 'historia') { // capítulos semanais em mangá (gerados pelo Claude todo domingo)
+      const cfg = readConfig_();
+      const arcos = String(cfg.arcos || '').split(';').map(a => a.trim()).filter(Boolean).map(a => {
+        const [n, titulo, inicio, fim] = a.split('|'); return { n, titulo, inicio, fim };
+      });
+      return { ok: true, arcoAtual: cfg.arco_atual || '1', arcos, capitulos: readTable_('Historia') };
+    }
     if (p.action === 'backup') { // o app reconstrói XP, sequência, água, nome e foto a partir daqui
       const cfg = readConfig_();
       return { ok: true,
@@ -143,6 +151,15 @@ function applyOp_(op) {
       updateRow_('Tarefas', f.row, patch);
       return {};
     }
+    case 'capa': { // ilustração que o Gabriel gerou pro capítulo (JPEG base64, cabe numa célula)
+      const img = String(op.img || '');
+      if (img.length > 49000) throw new Error('Imagem grande demais');
+      const rows = readTable_('Historia');
+      const i = rows.findIndex(r => String(r.arco) === String(op.arco) && String(r.capitulo) === String(op.capitulo));
+      if (i < 0) throw new Error('Capítulo não encontrado');
+      sheet_('Historia').getRange(rows[i]._row, COLS.Historia.indexOf('imagem') + 1).setNumberFormat('@').setValue(img);
+      return {};
+    }
     case 'perfil': {
       const f = op.fields || {};
       if ('nome' in f) setConfig_('perfil_nome', String(f.nome || '').slice(0, 40), 'Nome na licença (app)');
@@ -161,9 +178,9 @@ function applyOp_(op) {
 function updatePlanStatus_(data, id, status) {
   const sh = sheet_('Plano');
   const rows = readTable_('Plano');
-  rows.forEach((r, i) => {
+  rows.forEach(r => {
     if (r.data === data && r.tarefa_id === id) {
-      sh.getRange(i + 2, COLS.Plano.indexOf('status') + 1).setValue(status);
+      sh.getRange(r._row, COLS.Plano.indexOf('status') + 1).setValue(status);
     }
   });
 }
@@ -268,9 +285,10 @@ function readTable_(key) {
   if (last < 2) return [];
   const cols = COLS[key];
   const vals = sh.getRange(2, 1, last - 1, cols.length).getValues();
-  return vals.map(row => {
+  return vals.map((row, n) => {
     const o = {};
     cols.forEach((c, i) => o[c] = norm_(row[i]));
+    Object.defineProperty(o, '_row', { value: n + 2 }); // linha real na planilha (linhas vazias no meio não desalinham)
     return o;
   }).filter(o => Object.values(o).some(v => v !== ''));
 }
@@ -279,7 +297,7 @@ function findRow_(key, col, value) {
   if (!value) return null;
   const rows = readTable_(key);
   const i = rows.findIndex(r => r[col] === String(value));
-  return i < 0 ? null : { row: i + 2, obj: rows[i] };
+  return i < 0 ? null : { row: rows[i]._row, obj: rows[i] };
 }
 
 function appendRow_(key, obj) {

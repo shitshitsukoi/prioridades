@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -88,8 +88,8 @@ async function sync({ quiet = true } = {}) {
   try {
     const ops = await queue.all();
     if (ops.length) {
-      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade }) =>
-        ({ opId, type, task, id, data, fields, tarefa, prioridade })));
+      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img }) =>
+        ({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img })));
       const okIds = [], failed = store.get(LS.failed, []);
       for (const r of res.results) {
         const op = ops.find(o => o.opId === r.opId);
@@ -104,12 +104,12 @@ async function sync({ quiet = true } = {}) {
       store.set(LS.failed, failed.slice(-20));
       markRecentSynced(okIds);
     }
-    const [today] = await Promise.all([api.get('today'), loadTasks(), restoreXp()]);
+    const [today] = await Promise.all([api.get('today'), loadTasks(), restoreXp(), loadHist()]);
     store.set(LS.today, today);
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
     renderToday();
-    renderPend();
+    renderPend(); renderHist();
     if (!quiet) toast('Sincronizado ✓');
   } catch (e) {
     if (!quiet) toast('Não deu pra sincronizar: ' + e.message);
@@ -689,6 +689,122 @@ function setupPend() {
   $('#pendRefresh').onclick = async () => { await loadTasks(); renderPend(); toast(navigator.onLine ? 'Pendências atualizadas ✓' : 'Sem sinal: mostrando a última cópia'); };
 }
 
+/* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
+const BGS = ['sol', 'ceu', 'rosa', 'roxo', 'vermelho', 'noite', 'papel', 'verde'];
+const CHAR_ALIAS = { ryo: 'ryo', nara: 'nara', boru: 'boru', vik: 'vik', duque: 'duque', furia: 'furia' };
+async function loadHist() {
+  if (!navigator.onLine || !api.cfg().url) return;
+  try { const j = await api.get('historia'); store.set('prio.hist', { ...j, em: Date.now() }); } catch (e) { console.warn(e); }
+}
+const capParse = c => {
+  let q = [], n = {};
+  try { q = JSON.parse(c.quadros || '[]'); } catch {}
+  try { n = JSON.parse(c.numeros || '{}'); } catch {}
+  return { ...c, q: Array.isArray(q) ? q : [], n };
+};
+const capImg = c => store.get('prio.capas', {})[`${c.arco}-${c.capitulo}`] || c.imagem || '';
+function charImg(who, cls = '') {
+  const k = CHAR_ALIAS[String(who || '').toLowerCase()];
+  return k ? `<img class="ci ${cls}" src="${CHAR[k]}" alt="">` : '';
+}
+function quadroEl(q) {
+  const el = document.createElement('div');
+  const bg = BGS.includes(q.bg) ? q.bg : 'papel';
+  el.className = `k qd t-${q.t || 'fala'} bg-${bg} sz-${q.size || 'n'}${q.efeito ? ' fx-' + q.efeito : ''}`;
+  const zoom = ['olhos', 'rosto'].includes(q.zoom) ? 'z-' + q.zoom : '';
+  const flip = q.flip ? 'flip' : '';
+  const sfx = q.sfx ? `<div class="sfx qsfx">${esc(q.sfx)}</div>` : '';
+  const lines = ['sol', 'ceu', 'vermelho', 'rosa'].includes(bg) || q.t === 'capa' ? '<div class="lines"></div>' : '<div class="tone"></div>';
+  switch (q.t) {
+    case 'capa':
+      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip} big`)}<div class="qcap"><small>${esc(q.label || '')}</small><b>${esc(q.txt || '')}</b></div>${sfx}`; break;
+    case 'num': {
+      const dots = Array.isArray(q.dots) && q.dots[1] > 0 && q.dots[1] <= 40
+        ? `<div class="qdots">${Array.from({ length: q.dots[1] }, (_, k) => `<i class="${k < q.dots[0] ? 'on' : ''}"></i>`).join('')}</div>` : '';
+      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip} side`)}<div class="qnum"><b>${esc(q.big || '')}</b><span>${esc(q.label || '')}</span>${dots}${q.txt ? `<p>${esc(q.txt)}</p>` : ''}</div>${sfx}`; break;
+    }
+    case 'narr':
+      el.innerHTML = `${lines}<div class="box nar qnar">${esc(q.txt || '')}</div>${sfx}`; break;
+    case 'duelo':
+      el.innerHTML = `${lines}<div class="duel">${charImg(q.who, zoom)}<span class="vs">VS</span>${charImg(q.who2, `${zoom} flip`)}</div>
+        ${q.txt ? `<div class="bal qb l">${esc(q.txt)}</div>` : ''}${q.txt2 ? `<div class="bal qb r">${esc(q.txt2)}</div>` : ''}${sfx}`; break;
+    case 'fim':
+      el.innerHTML = `${lines}<div class="qfim"><b>${esc(q.txt || 'CONTINUA…')}</b>${q.label ? `<span>${esc(q.label)}</span>` : ''}</div>${charImg(q.who, `${zoom} ${flip} side`)}`; break;
+    default: // fala
+      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip}`)}<div class="bal qb">${esc(q.txt || '')}</div>${sfx}`;
+  }
+  return el;
+}
+function arcInfo(h) {
+  const a = (h?.arcos || []).find(x => String(x.n) === String(h?.arcoAtual)) || (h?.arcos || [])[0];
+  if (!a) return null;
+  const d = s => new Date(s + 'T12:00');
+  const total = Math.max(1, Math.round((d(a.fim) - d(a.inicio)) / 864e5));
+  const passou = Math.min(total, Math.max(0, Math.round((d(todayIso()) - d(a.inicio)) / 864e5)));
+  return { ...a, total, passou, falta: total - passou };
+}
+function renderHist() {
+  const box = $('#histList'); if (!box) return;
+  const h = store.get('prio.hist');
+  box.innerHTML = '';
+  if (!h) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.nara}" alt=""><p>Conecte-se pra carregar a história.</p></div>`; return; }
+  const a = arcInfo(h);
+  if (a) box.insertAdjacentHTML('beforeend', `<div class="k arc"><div class="lines"></div><small>ARCO ${esc(a.n)} · EM ANDAMENTO</small><h2>${esc(a.titulo)}</h2>
+    <div class="xpbar"><i style="width:${Math.round(a.passou / a.total * 100)}%"></i></div>
+    <span>Dia ${a.passou} de ${a.total} · faltam ${a.falta} dias · fim ${fmtDate(a.fim)}</span></div>`);
+  const caps = (h.capitulos || []).map(capParse).sort((x, y) => (+y.arco - +x.arco) || (+y.capitulo - +x.capitulo));
+  if (!caps.length) { box.insertAdjacentHTML('beforeend', '<p class="sec-sub">O primeiro capítulo sai no domingo às 20h.</p>'); return; }
+  let lastArc;
+  caps.forEach(c => {
+    if (c.arco !== lastArc) {
+      lastArc = c.arco;
+      const ai = (h.arcos || []).find(x => String(x.n) === String(c.arco));
+      box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--s)"><span class="rank">${esc(c.arco)}</span><h2>Arco ${esc(c.arco)}${ai ? ' · ' + esc(ai.titulo) : ''}</h2></div>`);
+    }
+    const capa = c.q.find(q => q.t === 'capa') || {};
+    const img = capImg(c);
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'k capcard bg-' + (capa.bg || 'sol');
+    card.innerHTML = `${img ? `<img class="cover" src="${img}" alt="">` : `<div class="lines"></div>${charImg(capa.who || 'ryo', 'side')}`}
+      <div class="cc"><small>CAPÍTULO ${esc(c.capitulo)}${c.de ? ' · ' + fmtDate(c.de) + '–' + fmtDate(c.ate) : ''}</small><b>${esc(c.titulo)}</b></div>`;
+    card.onclick = () => openCap(c);
+    box.append(card);
+  });
+}
+function openCap(c) {
+  const r = $('#histReader');
+  const img = capImg(c);
+  r.innerHTML = `<div class="rd-head"><button type="button" class="mini" id="rdBack">← VOLTAR</button><small>ARCO ${esc(c.arco)} · CAPÍTULO ${esc(c.capitulo)}</small></div>
+    <h1 class="rd-title">${esc(c.titulo)}</h1>
+    ${img ? `<div class="k rd-cover"><img src="${img}" alt=""></div>` : ''}
+    <div class="page-grid"></div>
+    ${c.prompt_capa ? `<div class="k settings rd-prompt"><small class="cap-label">ILUSTRAÇÃO DESTE CAPÍTULO</small>
+      <p class="small">Gere essa imagem no seu gerador de IA e anexe aqui. Ela vira a capa do capítulo (e fica salva na planilha).</p>
+      <pre id="rdPrompt">${esc(c.prompt_capa)}</pre>
+      <div class="rd-btns"><button type="button" class="btn ghost" id="rdCopy">COPIAR PROMPT</button>
+      <label class="btn ghost">ANEXAR IMAGEM<input type="file" accept="image/*" id="rdImg" hidden></label></div></div>` : ''}`;
+  const grid = $('.page-grid', r);
+  c.q.forEach(q => grid.append(quadroEl(q)));
+  r.classList.remove('hidden'); r.scrollTop = 0; document.body.style.overflow = 'hidden';
+  $('#rdBack').onclick = () => { r.classList.add('hidden'); document.body.style.overflow = ''; renderHist(); };
+  $('#rdCopy') && ($('#rdCopy').onclick = () => navigator.clipboard?.writeText(c.prompt_capa).then(() => toast('Prompt copiado ✓')));
+  $('#rdImg') && $('#rdImg').addEventListener('change', e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const im = new Image();
+    im.onload = () => {
+      const S = 520, cv = document.createElement('canvas'); const r2 = Math.min(1, S / Math.max(im.width, im.height));
+      cv.width = Math.round(im.width * r2); cv.height = Math.round(im.height * r2);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      let q = .8, data = cv.toDataURL('image/jpeg', q);
+      while (data.length > 45000 && q > .25) data = cv.toDataURL('image/jpeg', q -= .1);
+      const all = store.get('prio.capas', {}); all[`${c.arco}-${c.capitulo}`] = data; store.set('prio.capas', all);
+      enqueue({ type: 'capa', arco: c.arco, capitulo: c.capitulo, img: data });
+      URL.revokeObjectURL(im.src); toast('Capa salva ✓'); openCap(c);
+    };
+    im.src = URL.createObjectURL(f);
+  });
+}
+
 /* ---------- Inbox ---------- */
 function setupInbox() {
   $$('.seg').forEach(seg => seg.addEventListener('click', e => {
@@ -905,6 +1021,7 @@ function setupTabs() {
     $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
     if (v === 'inbox') setTimeout(() => $('#capText').focus(), 50);
     if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }
+    if (v === 'hist') { renderHist(); loadHist().then(renderHist); }
     if (v === 'ajustes') { const c = api.cfg(); $('#setUrl').value = c.url || ''; $('#setToken').value = c.token || ''; renderSettings(); }
     window.scrollTo({ top: 0 });
   });
