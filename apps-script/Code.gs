@@ -32,6 +32,11 @@ function doGet(e) {
     if (p.action === 'ping') return { ok: true, hoje: today_(), planilha: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
     if (p.action === 'today') return { ok: true, ...buildToday_(today_()) };
     if (p.action === 'tasks') return { ok: true, tarefas: readTable_('Tarefas') };
+    if (p.action === 'log') { // backup do XP: o app recalcula pontos e sequência a partir daqui
+      const desde = p.desde || '0000-00-00';
+      return { ok: true, log: readTable_('Log').filter(l => l.data >= desde)
+        .map(l => ({ data: l.data, id: l.tarefa_id, prioridade: l.prioridade, acao: l.acao })) };
+    }
     throw new Error('Ação desconhecida');
   });
 }

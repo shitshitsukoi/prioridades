@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -104,7 +104,7 @@ async function sync({ quiet = true } = {}) {
       store.set(LS.failed, failed.slice(-20));
       markRecentSynced(okIds);
     }
-    const [today] = await Promise.all([api.get('today'), loadTasks()]);
+    const [today] = await Promise.all([api.get('today'), loadTasks(), restoreXp()]);
     store.set(LS.today, today);
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
@@ -438,7 +438,29 @@ function xpSet(key, pts, date = todayIso()) {
 }
 function markSClosed(date, closed) {
   const d = xpDays(); d[date] ||= { ids: {} };
-  if (!!d[date].s !== closed) { d[date].s = closed; store.set('prio.xp', d); }
+  if (!!d[date].s !== closed) {
+    d[date].s = closed; store.set('prio.xp', d);
+    // vai pro Log da planilha: é o que permite reconstruir a sequência em outro celular
+    queue.add({ type: closed ? 'done' : 'undo', id: 'R-rank-s', data: date, tarefa: 'Rank S fechado', prioridade: 'P1' }).then(() => sync());
+  }
+}
+/** Backup: XP e sequência são recalculados do Log da planilha (cada feito/desfeito fica lá). */
+const xpPtsFor = (id, p) => id === 'R-rank-s' ? 0 : id === 'R-fechamento' ? 15 : /^R-agua-/.test(id) ? 10 : (XP_PTS[p] || 10);
+async function restoreXp() {
+  if ((await queue.all()).length) return; // só com a fila vazia, pra não perder nada pendente
+  let j;
+  try { j = await api.get('log'); } catch (e) { return; } // script antigo sem action=log: segue com o XP local
+  const days = {};
+  for (const l of j.log) {
+    if (!l.data || !l.id) continue;
+    const d = days[l.data] ||= { ids: {} };
+    if (l.acao === 'feito') { if (l.id === 'R-rank-s') d.s = true; else d.ids[l.id] = xpPtsFor(l.id, l.prioridade); }
+    if (l.acao === 'desfeito') { if (l.id === 'R-rank-s') d.s = false; else delete d.ids[l.id]; }
+  }
+  const local = xpDays();
+  if (!Object.keys(days).length && Object.keys(local).length) return;
+  store.set('prio.xp', days);
+  renderLevel();
 }
 function streak() {
   const d = xpDays(); let n = 0; const day = new Date();
@@ -529,7 +551,8 @@ function fechamentoEl(itens, hoje) {
   const el = document.createElement('div');
   el.className = 'k fecha';
   if (!sobras.length) {
-    if (!xpDays()[hoje]?.ids?.fechamento) setTimeout(() => { xpSet('fechamento', 15, hoje); cutin('duque', 'Contas acertadas. Hm… até que você não decepcionou hoje. +15 XP'); }, 300);
+    if (!xpDays()[hoje]?.ids?.['R-fechamento']) setTimeout(() => { xpSet('R-fechamento', 15, hoje);
+      enqueue({ type: 'done', id: 'R-fechamento', data: hoje, tarefa: 'Dia fechado com o Duque', prioridade: 'P1' }); cutin('duque', 'Contas acertadas. Hm… até que você não decepcionou hoje. +15 XP'); }, 300);
     el.innerHTML = `<img src="${CHAR.duque}" alt=""><div class="fecha-r"><small>FECHAMENTO</small><h2>DIA FECHADO</h2>
       <p>${rotinas.length ? 'Rotinas que ficaram: ' + rotinas.map(r => esc(r.tarefa)).join(', ') + '. Amanhã elas voltam sozinhas.' : 'Nada sobrando. Vai dormir, caçador.'}</p><span class="xpb">+15 XP</span></div>`;
     return el;
