@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.3.1';
+const VERSION = '2.3.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -294,7 +294,7 @@ function renderToday() {
   }
 
   // obrigatórias
-  const urg = itens.filter(i => i.obrigatoria && i.status !== 'feita').sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byOrder(a, b));
+  const urg = itens.filter(i => i.obrigatoria && i.tipo === 'tarefa' && i.status !== 'feita') // rotina e agenda já são S; o bloco JÁ!! é só pra pendência obrigatória.sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byOrder(a, b));
   const urgIds = new Set(urg.map(i => i.id));
   if (urg.length) {
     const box = document.createElement('div');

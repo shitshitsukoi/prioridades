@@ -160,7 +160,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .now .sfx { left: 126px; bottom: 6px; font-size: 1.9rem; z-index: 3; }
 
 /* obrigatórias */
-.urg { background: #ffe0dc; border-color: var(--s); border-width: 4px; padding: 34px 10px 12px; margin-bottom: 8px; clip-path: polygon(0 0, 100% 5%, 100% 100%, 0 97%); }
+.urg { background: #ffe0dc; border-color: var(--s); border-width: 4px; padding: 38px 10px 14px; margin-bottom: 8px; clip-path: polygon(0 0, 100% 10px, 100% 100%, 0 calc(100% - 8px)); }
 .urg .tone { background-image: radial-gradient(var(--s) 1.3px, transparent 1.6px); opacity: .45; }
 .urg .tag { position: absolute; left: 10px; top: 8px; z-index: 2; font: 900 .68rem Inter; letter-spacing: 2px; background: #fff; padding: 2px 5px; border: 2px solid var(--ink); }
 .urg .sfx { right: 8px; top: 2px; font-size: 2.1rem; color: #fff; -webkit-text-stroke: 3px var(--s); }
@@ -247,6 +247,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 /* reação (cut-in) */
 .cutin { position: fixed; left: 10px; right: 10px; bottom: calc(76px + var(--safe-b)); z-index: 30; display: flex; align-items: flex-end; gap: 8px;
   transform: translateY(160%); transition: transform .35s cubic-bezier(.2,1.4,.4,1); pointer-events: none; max-width: 540px; margin: 0 auto; }
+.cutin:not(.show) { visibility: hidden; transition: transform .35s, visibility 0s .35s; }
 .cutin.show { transform: translateY(0); }
 .cutin img { width: 104px; height: 104px; object-fit: cover; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); background: #fff; }
 .cutin-bal { flex: 1; background: #fff; border: 3px solid var(--ink); border-radius: 22px; padding: 12px 14px; font: 800 .82rem/1.25 Inter; text-transform: uppercase;
@@ -342,3 +343,10 @@ input[type=date], input[type=time] { color-scheme: light; }
 .pend-empty img { width: 80px; height: 80px; object-fit: cover; border: 2.5px solid var(--ink); }
 .pend-empty p { font: 800 .9rem Inter; }
 .tabbar button { letter-spacing: 1px; padding: 10px 8px; font-size: .72rem; }
+
+/* textos longos (links, palavras grudadas) nunca empurram a tela pro lado */
+#app { overflow-x: hidden; }
+.m .t, .m .meta i, .card b, .prow b, .prow small, .prow .meta i, .rchip, .frow b, .now h3, .cutin-bal, .recent li span { overflow-wrap: anywhere; }
+.prow .meta i, .m .meta i { max-width: 100%; }
+.plist, .grid, .cards { min-width: 0; }
+.grid > *, .cards > * { min-width: 0; }
