@@ -142,12 +142,18 @@ function applyOp_(op) {
       return { adiamentos: n };
     }
     case 'update': {
+      if (String(op.id).startsWith('R-')) { // rank de uma rotina ("todo dia")
+        const fr = findRow_('Rotina', 'id', op.id);
+        if (!fr) throw new Error('Rotina não encontrada');
+        if (op.fields && 'prioridade' in op.fields) { updateRow_('Rotina', fr.row, { prioridade: op.fields.prioridade }); setPlanPrio_(op.id, op.fields.prioridade); }
+        return {};
+      }
       const f = findRow_('Tarefas', 'id', op.id);
       if (!f) throw new Error('Tarefa não encontrada');
       const allowed = ['tarefa', 'prioridade', 'classe', 'prazo', 'local_rota', 'notas', 'horario', 'esforco_min', 'status'];
       const patch = { atualizada_em: now };
       allowed.forEach(k => { if (op.fields && k in op.fields) patch[k] = op.fields[k]; });
-      if (op.fields && 'prioridade' in op.fields) patch.prioridade_manual = 'sim';
+      if (op.fields && 'prioridade' in op.fields) { patch.prioridade_manual = 'sim'; setPlanPrio_(op.id, op.fields.prioridade); }
       updateRow_('Tarefas', f.row, patch);
       return {};
     }
@@ -190,6 +196,15 @@ function applyOp_(op) {
     default:
       throw new Error('Operação desconhecida: ' + op.type);
   }
+}
+
+/** Troca o rank também na linha do plano de hoje (senão o app voltaria ao rank antigo). */
+function setPlanPrio_(id, prio) {
+  const hoje = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const sh = sheet_('Plano');
+  readTable_('Plano').forEach(r => {
+    if (r.data === hoje && r.tarefa_id === id) sh.getRange(r._row, COLS.Plano.indexOf('prioridade') + 1).setValue(prio);
+  });
 }
 
 function updatePlanStatus_(data, id, status) {
