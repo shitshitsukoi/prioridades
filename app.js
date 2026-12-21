@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -261,6 +261,13 @@ const NAO_TRAVA = /^R-(sono|alimentacao|agua|telas|whats)/;
 const naoTrava = i => NAO_TRAVA.test(i.id) || /sono|dormir|deitar|água|agua|telas|whatsapp/i.test(i.tarefa || '');
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
 const byOrder = (a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || (a.inicio || '99:99').localeCompare(b.inicio || '99:99');
+/* Rank trocado pelo usuário (vale já, mesmo antes de sincronizar; plano e planilha recebem a mesma mudança). */
+const rankOv = () => store.get('prio.rankOv', {});
+const withOv = i => { const p = rankOv()[i.id]; return p && p !== i.prioridade ? { ...i, prioridade: p } : i; };
+/* Ordem dentro do rank S (menor = primeiro). Por enquanto: Academia, depois SUSEME; o resto vem depois, na ordem do plano. */
+const S_ORDEM = [/academia|smart ?fit|treino|muscula/i, /suseme|susemi|suzane|susem/i];
+const sIdx = i => { const k = S_ORDEM.findIndex(re => re.test(i.tarefa || '')); return k < 0 ? S_ORDEM.length : k; };
+const byS = (a, b) => sIdx(a) - sIdx(b) || byOrder(a, b);
 const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 
 function renderHeader() {
@@ -279,7 +286,7 @@ function pickNow(itens) {
   const running = open.find(i => i.inicio && i.fim && i.inicio <= t && t < i.fim);
   if (running) return { item: running, label: 'AGORA' };
   const next = open.filter(i => i.inicio && i.inicio >= t).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
-  const firstS = open.filter(i => !i.inicio).sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || byOrder(a, b))[0];
+  const firstS = open.filter(i => !i.inicio).sort((a, b) => rank(a.prioridade) - rank(b.prioridade) || (a.prioridade === 'P1' ? byS(a, b) : byOrder(a, b)))[0];
   const mins = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
   if (next && mins(next.inicio) - mins(t) <= 60) return { item: next, label: 'PRÓXIMA · ' + next.inicio };
   if (firstS) return { item: firstS, label: 'AGORA' };
@@ -304,7 +311,7 @@ function renderToday() {
 
   const pend = new Set(t._pending || []);
   const canc = canceladas(), parou = rotParadas();
-  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id));
+  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id)).map(withOv);
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
@@ -350,7 +357,7 @@ function renderToday() {
   const rest = itens.filter(i => !urgIds.has(i.id));
   const groups = [['P1', 'Inegociáveis'], ['P2', 'Importantes'], ['P3', 'Treino']];
   for (const [p, label] of groups) {
-    const g = rest.filter(i => i.prioridade === p).sort(byOrder);
+    const g = rest.filter(i => i.prioridade === p).sort(p === 'P1' ? byS : byOrder);
     if (!g.length) continue;
     const done = g.filter(i => i.status === 'feita').length;
     list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:${RCOLOR[p]}"><span class="rank">${RANK[p]}</span><h2>Rank ${RANK[p]} · ${label}</h2><span class="count">${done}/${g.length}</span></div>`);
@@ -412,7 +419,8 @@ function missionEl(i, pending, full) {
   el.innerHTML = `<span class="r">${RANK[i.prioridade] || '?'}</span><div class="t">${esc(i.tarefa)}</div>
     ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
     <div class="row">${canPostpone ? '<button class="post" type="button">ADIAR</button>' : ''}<span class="ck"></span></div>`;
-  el.onclick = e => { if (e.target.closest('.post')) return; toggleDone(i, el); };
+  const rEl = $('.r', el); if (rEl) rEl.onclick = e => { e.stopPropagation(); rankChips(i, el); };
+  el.onclick = e => { if (e.target.closest('.post, .rkpick')) return; toggleDone(i, el); };
   if (canPostpone) $('.row', el).insertBefore(removeBtn(i), $('.ck', el));
   const post = $('.post', el);
   if (post) post.onclick = () => {
@@ -643,6 +651,27 @@ function fechamentoEl(itens, hoje) {
   if (rotinas.length) el.insertAdjacentHTML('beforeend', `<p class="small fecha-rot">Rotinas em aberto (voltam amanhã sozinhas): ${rotinas.map(r => esc(r.tarefa)).join(', ')}</p>`);
   return el;
 }
+/** Trocar o rank de qualquer missão (tarefa ou "todo dia"): toque no rank e escolha. */
+function setRank(i, p) {
+  const ov = rankOv(); ov[i.id] = p; store.set('prio.rankOv', ov);
+  const c = store.get('prio.tasks');
+  if (String(i.id).startsWith('R-')) {
+    const r = c?.rotinas?.find(y => y.id === i.id); if (r) { r.prioridade = p; store.set('prio.tasks', c); }
+    const nv = store.get('prio.rotNovas', {}); if (nv[i.id]) { nv[i.id].prioridade = p; store.set('prio.rotNovas', nv); }
+  } else {
+    const x = c?.tarefas?.find(y => y.id === i.id); if (x) { x.prioridade = p; store.set('prio.tasks', c); }
+  }
+  enqueue({ type: 'update', id: i.id, fields: { prioridade: p } });
+  toast(`"${i.tarefa}" agora é rank ${RANK[p]}`);
+  renderToday(); renderPend();
+}
+function rankChips(i, host) {
+  const old = $('.rkpick', host); if (old) { old.remove(); return; }
+  const box = document.createElement('div'); box.className = 'chips rkpick';
+  box.innerHTML = ['P1', 'P2', 'P3', 'P4', 'P5'].map(p => `<button type="button" data-p="${p}" class="${(rankOv()[i.id] || i.prioridade) === p ? 'on' : ''}" style="--c:${RCOLOR[p]}">${RANK[p]}</button>`).join('');
+  box.onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) setRank(i, b.dataset.p); };
+  host.append(box);
+}
 /** Botão remover com 2 toques (sem janela de confirmação): 1º toque arma, 2º remove. */
 function removeBtn(i, after) {
   const b = document.createElement('button');
@@ -729,6 +758,9 @@ async function renderPend() {
       row.innerHTML = `<div class="pt"><b>${esc(t.tarefa)}</b>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}${t.notas ? `<small>${esc(t.notas)}</small>` : ''}</div><button type="button" class="ck" aria-label="Marcar como feita"></button>`;
       $('.ck', row).onclick = () => { row.classList.add('pop'); doneFromTasks(t); };
       row.insertBefore(removeBtn(t, () => { renderPend(); renderToday(); }), $('.ck', row));
+      const rk = document.createElement('button'); rk.type = 'button'; rk.className = 'rk'; rk.textContent = `RANK ${RANK[p] || '?'}`; rk.setAttribute('aria-label', 'Trocar rank');
+      rk.onclick = e => { e.stopPropagation(); rankChips(t, $('.pt', row)); };
+      row.insertBefore(rk, $('.rm', row));
       ul.append(row);
     });
     box.append(ul);

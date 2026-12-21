@@ -449,3 +449,9 @@ input[type=date], input[type=time] { color-scheme: light; }
 .prow.feita b { text-decoration: line-through; opacity: .6; }
 .prow .mini { margin-left: 0; flex: none; }
 .prow .mini.armed { background: var(--s); color: #fff; }
+
+/* trocar rank */
+.m .r { cursor: pointer; }
+.rkpick { width: 100%; }
+.rkpick button.on { background: var(--c); color: #fff; }
+.prow .rk { flex: none; border: 2px solid var(--ink); background: #fff; font: 900 .65rem Inter; padding: 3px 6px; color: var(--ink); }
