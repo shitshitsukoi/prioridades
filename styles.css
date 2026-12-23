@@ -195,7 +195,6 @@ input[type=date], input[type=time] { color-scheme: light; }
 .card .n span:last-child { background: var(--c4); color: #fff; padding: 0 4px; }
 .card b { font: 800 .72rem/1.15 Inter; text-transform: uppercase; word-wrap: break-word; }
 .card small { font: 700 .6rem "JetBrains Mono", monospace; }
-.locked .card { filter: grayscale(.6); opacity: .7; }
 .card.done { opacity: .45; } .card.done b { text-decoration: line-through; }
 .card.done::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font: 900 2rem Inter; color: #12884a; }
 .sec-cap img { width: 36px; height: 36px; border: 2.5px solid var(--ink); object-fit: cover; flex: none; }

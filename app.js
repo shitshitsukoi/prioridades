@@ -227,7 +227,7 @@ const LINES = {
   vik: ['Carta coletada! Próxima rota?', 'Bônus no bolso!', 'Caminho otimizado!'],
   duque: ['Adiou de novo? Que decepcionante…', 'Hm… eu vou lembrar disso.', 'Fugir também cansa, caçador.'],
   furia: ['Adiou de novo… AGORA NÃO TEM MAIS FUGA.', 'Essa missão estourou. Resolve HOJE.', 'Chega de adiar. FAZ.'],
-  all: ['P1 a P3 fechadas!! Agora as cartas bônus são suas!'],
+  all: ['P1 a P3 fechadas!! Descansa ou pega uma carta bônus!'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -251,13 +251,16 @@ function cutin(who, text) {
 
 /* Missão estourada: o agente das 6h escreve "ESTOUROU" nas notas (P2 não feita que virou P1 ou adiada 3x). */
 const taskById = id => (store.get('prio.tasks')?.tarefas || []).find(t => t.id === id);
-const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3;
+/* Rank C e seladas (P4/P5) não são cobradas pelo contador de adiamentos.
+ * A C só estoura quando o plano das 6h marca (30 dias parada, sem data limite). */
+const cobra = p => p !== 'P4' && p !== 'P5';
+const isFuria = i => i.prioridade === 'P4' ? /estourou/i.test(i.notas || '') : cobra(i.prioridade) && (/estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3);
 /** Canceladas: as marcadas neste celular + as que a planilha já mostra como canceladas. */
 const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
 /* ---------- Tela Hoje ---------- */
 /* Sono, água/alimentação e o preparo do sono (telas, WhatsApp) são rank S, mas acontecem ao longo do dia ou à noite:
- * não travam as cartas bônus. */
+ * não contam pra comemoração de S, A e B fechados. */
 const NAO_TRAVA = /^R-(sono|alimentacao|agua|telas|whats)/;
 const naoTrava = i => NAO_TRAVA.test(i.id) || /sono|dormir|deitar|água|agua|telas|whatsapp/i.test(i.tarefa || '');
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
@@ -317,7 +320,7 @@ function renderToday() {
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
   const gate = core.filter(i => !naoTrava(i));
-  const unlocked = gate.every(i => i.status === 'feita');
+  const tudoFeito = gate.every(i => i.status === 'feita');
   setAura(core.length ? coreDone / core.length : 0);
   const sCore = itens.filter(i => i.prioridade === 'P1');
   if (t.hoje === todayIso()) markSClosed(t.hoje, sCore.length > 0 && sCore.every(i => i.status === 'feita'));
@@ -341,8 +344,8 @@ function renderToday() {
     if (r) el.insertAdjacentHTML('beforeend', `<div class="route-hint"><img src="${CHAR.vik}" alt=""><span>NO CAMINHO: ${r.itens.map(x => esc(x.tarefa)).join(' · ')}</span></div>`);
     el.onclick = () => toggleDone(now.item, null);
     list.append(el);
-  } else if (unlocked && core.length) {
-    list.insertAdjacentHTML('beforeend', `<div class="k allclear"><img src="${CHAR.ryo}" alt=""><div><b>P1 a P3 fechadas!!</b><span>As cartas bônus estão liberadas. Ou descanse, também conta.</span></div></div>`);
+  } else if (tudoFeito && core.length) {
+    list.insertAdjacentHTML('beforeend', `<div class="k allclear"><img src="${CHAR.ryo}" alt=""><div><b>P1 a P3 fechadas!!</b><span>Pegue uma carta bônus ou descanse, também conta.</span></div></div>`);
   }
 
   // obrigatórias
@@ -377,9 +380,9 @@ function renderToday() {
   const p4 = rest.filter(i => i.prioridade === 'P4').sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
   if (p4.length) {
     list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--c4)"><img src="${CHAR.vik}" alt=""><h2>Cartas bônus</h2><span class="count">${p4.filter(i => i.status === 'feita').length}/${p4.length}</span></div>
-      <p class="sec-sub">${unlocked ? 'Liberadas! Da mais fácil pra mais difícil.' : '🔒 Liberam quando você fechar S, A e B (sono e água não contam). Da mais fácil pra mais difícil.'}</p>`);
+      <p class="sec-sub">Pra quando der. Da mais fácil pra mais difícil.</p>`);
     const cards = document.createElement('div');
-    cards.className = 'cards' + (unlocked ? '' : ' locked');
+    cards.className = 'cards';
     p4.forEach((i, n) => {
       const c = document.createElement('div');
       c.className = 'card' + (i.status === 'feita' ? ' done' : '');
@@ -432,7 +435,7 @@ function missionEl(i, pending, full) {
     counts[i.id] = (counts[i.id] || 0) + 1;
     store.set('prio.adiadas', counts);
     enqueue({ type: 'postpone', id: i.id, data: store.get(LS.today)?.hoje || isoDate(new Date()) });
-    cutin(counts[i.id] >= 3 ? 'furia' : 'duque');
+    if (cobra(i.prioridade)) cutin(counts[i.id] >= 3 ? 'furia' : 'duque');
   };
   return el;
 }
@@ -755,7 +758,7 @@ async function renderPend() {
       if (t.classe === 'hoje') meta.push('<i class="hot">🔴 HOJE</i>');
       if (t.prazo) { const d = Math.round((new Date(t.prazo + 'T12:00') - new Date(hoje + 'T12:00')) / 864e5);
         meta.push(`<i class="${d < 0 ? 'late' : d <= 7 ? 'soon' : ''}">⏰ ${fmtDate(t.prazo)} · ${d < 0 ? 'venceu' : d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' d'}</i>`); }
-      const ad = parseInt(t.adiamentos, 10) || 0; if (ad) meta.push(`<i class="${ad >= 3 ? 'late' : ''}">adiada ${ad}x</i>`);
+      const ad = parseInt(t.adiamentos, 10) || 0; if (ad && cobra(p)) meta.push(`<i class="${ad >= 3 ? 'late' : ''}">adiada ${ad}x</i>`);
       if (t.local_rota) meta.push(`<i>📍 ${esc(t.local_rota)}</i>`);
       if (t.horario) meta.push(`<i>${esc(t.horario)}</i>`);
       if (t.esforco_min) meta.push(`<i>${esc(t.esforco_min)} min</i>`);
@@ -1247,9 +1250,30 @@ function setupInbox() {
     $$('.seg').forEach(seg => $$('button', seg).forEach((x, idx) => x.classList.toggle('on', idx === 0)));
     renderRecent();
     cutin('vik', navigator.onLine ? 'Missão pregada no quadro!' : 'Sem sinal, mas anotei! Sobe quando voltar a conexão.');
+    if (task.prioridade === 'P4' && !task.prazo) perguntarPrazo(task);
+    else $('#prazoAsk')?.remove();
     await enqueue({ type: 'add', task });
-    $('#capText').focus();
+    if (!$('#prazoAsk')) $('#capText').focus();
   });
+}
+
+/** Rank C sem prazo: a tarefa já foi salva; aqui só pergunta se tem data limite. */
+function perguntarPrazo(task) {
+  $('#prazoAsk')?.remove();
+  const el = document.createElement('div');
+  el.id = 'prazoAsk'; el.className = 'k capture';
+  el.innerHTML = `<span class="cap-label">TEM DATA LIMITE?</span><p class="small">"${esc(task.tarefa)}" foi salva como rank C.</p>
+    <label class="field"><span>Data limite</span><input type="date" min="${todayIso()}"></label>
+    <div class="rd-btns"><button type="button" class="btn primary" data-a="ok">SALVAR DATA</button><button type="button" class="btn ghost" data-a="sem">SEM DATA</button></div>`;
+  $('[data-a=ok]', el).onclick = async () => {
+    const prazo = $('input', el).value;
+    if (!prazo) return toast('Escolha a data ou toque em SEM DATA');
+    el.remove(); toast(`Data limite: ${fmtDate(prazo)} ✓`);
+    await enqueue({ type: 'update', id: task.id, fields: { prazo } });
+  };
+  $('[data-a=sem]', el).onclick = () => el.remove();
+  $('#captureForm').after(el);
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 /** "🔁 TODO DIA" no registro: vira uma linha na aba Rotina (sem período). Para tirar: Pendências > Todo dia > PARAR. */

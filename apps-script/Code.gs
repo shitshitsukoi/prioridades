@@ -288,7 +288,7 @@ function autoPlan_(hoje, tarefas) {
     const feitaHoje = t.status === 'feita' && String(t.concluida_em).slice(0, 10) === hoje;
     if ((t.status !== 'aberta' && !feitaHoje) || !t.prioridade) return;
     let p = t.prioridade;
-    if (t.prioridade_manual !== 'sim') {
+    if (t.prioridade_manual !== 'sim' && p !== 'P4') { // rank C não sobe sozinho
       const dias = t.prazo ? daysBetween_(hoje, t.prazo) : null;
       if ((dias !== null && dias <= 7 || (parseInt(t.adiamentos, 10) || 0) >= 2) && rank_(p) > 2) p = 'P2';
     }
