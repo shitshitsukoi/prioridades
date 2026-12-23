@@ -290,7 +290,7 @@ function autoPlan_(hoje, tarefas) {
     let p = t.prioridade;
     if (t.prioridade_manual !== 'sim') {
       const dias = t.prazo ? daysBetween_(hoje, t.prazo) : null;
-      if ((dias !== null && dias <= 7 || (parseInt(t.adiamentos, 10) || 0) >= 2) && rank_(p) > 2) p = 'P2';
+      if ((dias !== null && dias <= 7 || p !== 'P4' && (parseInt(t.adiamentos, 10) || 0) >= 2) && rank_(p) > 2) p = 'P2';
     }
     if (p === 'P5' && antesDaProva) return; // congelado até a prova
     itens.push({

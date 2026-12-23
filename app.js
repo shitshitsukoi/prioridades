@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.9.0';
+const VERSION = '2.9.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -251,7 +251,9 @@ function cutin(who, text) {
 
 /* Missão estourada: o agente das 6h escreve "ESTOUROU" nas notas (P2 não feita que virou P1 ou adiada 3x). */
 const taskById = id => (store.get('prio.tasks')?.tarefas || []).find(t => t.id === id);
-const isFuria = i => /estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3;
+/* Rank C e seladas (P4/P5) ficam disponíveis, sem cobrança por adiamento. */
+const cobra = p => p !== 'P4' && p !== 'P5';
+const isFuria = i => cobra(i.prioridade) && (/estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3);
 /** Canceladas: as marcadas neste celular + as que a planilha já mostra como canceladas. */
 const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
@@ -432,7 +434,7 @@ function missionEl(i, pending, full) {
     counts[i.id] = (counts[i.id] || 0) + 1;
     store.set('prio.adiadas', counts);
     enqueue({ type: 'postpone', id: i.id, data: store.get(LS.today)?.hoje || isoDate(new Date()) });
-    cutin(counts[i.id] >= 3 ? 'furia' : 'duque');
+    if (cobra(i.prioridade)) cutin(counts[i.id] >= 3 ? 'furia' : 'duque');
   };
   return el;
 }
@@ -755,7 +757,7 @@ async function renderPend() {
       if (t.classe === 'hoje') meta.push('<i class="hot">🔴 HOJE</i>');
       if (t.prazo) { const d = Math.round((new Date(t.prazo + 'T12:00') - new Date(hoje + 'T12:00')) / 864e5);
         meta.push(`<i class="${d < 0 ? 'late' : d <= 7 ? 'soon' : ''}">⏰ ${fmtDate(t.prazo)} · ${d < 0 ? 'venceu' : d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em ' + d + ' d'}</i>`); }
-      const ad = parseInt(t.adiamentos, 10) || 0; if (ad) meta.push(`<i class="${ad >= 3 ? 'late' : ''}">adiada ${ad}x</i>`);
+      const ad = parseInt(t.adiamentos, 10) || 0; if (ad && cobra(p)) meta.push(`<i class="${ad >= 3 ? 'late' : ''}">adiada ${ad}x</i>`);
       if (t.local_rota) meta.push(`<i>📍 ${esc(t.local_rota)}</i>`);
       if (t.horario) meta.push(`<i>${esc(t.horario)}</i>`);
       if (t.esforco_min) meta.push(`<i>${esc(t.esforco_min)} min</i>`);
