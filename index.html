@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png?v=2">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=2">
-  <link rel="stylesheet" href="styles.css?v=2.7.0">
+  <link rel="stylesheet" href="styles.css?v=2.8.0">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -181,6 +181,20 @@
       <div id="pendList"></div>
     </section>
 
+    <section class="view hidden" id="view-obj">
+      <div class="k pend-head obj-head"><div class="tone"></div><small>ESTILO DE VIDA</small><h2>OBJETIVOS</h2>
+        <div class="pend-sub"><span>Sem marcar e sem prazo. Ficou fácil? Aperte a meta ou dê como conquistado.</span></div></div>
+      <div id="objList"></div>
+      <p class="small obj-leg">Cada quadrado é uma semana: ✓ com folga · ~ no limite · ✕ não deu.</p>
+      <details class="k settings more obj-new"><summary>+ NOVO OBJETIVO</summary>
+        <form id="objForm">
+          <label class="field"><span>Objetivo</span><input id="objNome" type="text" maxlength="60" required autocomplete="off"></label>
+          <label class="field"><span>Horário (opcional)</span><input id="objHora" type="time"></label>
+          <button class="btn primary full" type="submit" style="margin-top:12px">CRIAR</button>
+        </form>
+      </details>
+    </section>
+
     <section class="view hidden" id="view-hist">
       <div class="k pend-head hist-head"><div class="tone"></div><small>JORNADAS</small><h2>HISTÓRIA</h2>
         <div class="pend-sub"><span>Um capítulo novo todo domingo às 20h.</span></div></div>
@@ -229,6 +243,7 @@
     <nav class="tabbar">
       <button data-view="hoje" class="on">HOJE</button>
       <button data-view="pend">PENDÊNCIAS</button>
+      <button data-view="obj">OBJETIVOS</button>
       <button data-view="inbox" class="add" aria-label="Nova missão">＋</button>
       <button data-view="hist">HISTÓRIA</button>
       <button data-view="ajustes">LICENÇA</button>
@@ -241,6 +256,6 @@
   <div id="cutin" class="cutin" aria-live="polite"><img id="cutinImg" alt=""><div class="cutin-bal" id="cutinTxt"></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=2.7.0"></script>
+  <script src="app.js?v=2.8.0"></script>
 </body>
 </html>
