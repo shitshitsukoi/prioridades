@@ -227,7 +227,7 @@ const LINES = {
   vik: ['Carta coletada! Próxima rota?', 'Bônus no bolso!', 'Caminho otimizado!'],
   duque: ['Adiou de novo? Que decepcionante…', 'Hm… eu vou lembrar disso.', 'Fugir também cansa, caçador.'],
   furia: ['Adiou de novo… AGORA NÃO TEM MAIS FUGA.', 'Essa missão estourou. Resolve HOJE.', 'Chega de adiar. FAZ.'],
-  all: ['P1 a P3 fechadas!! Agora as cartas bônus são suas!'],
+  all: ['P1 a P3 fechadas!! Descansa ou pega uma carta bônus!'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -260,7 +260,7 @@ const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store
 
 /* ---------- Tela Hoje ---------- */
 /* Sono, água/alimentação e o preparo do sono (telas, WhatsApp) são rank S, mas acontecem ao longo do dia ou à noite:
- * não travam as cartas bônus. */
+ * não contam pra comemoração de S, A e B fechados. */
 const NAO_TRAVA = /^R-(sono|alimentacao|agua|telas|whats)/;
 const naoTrava = i => NAO_TRAVA.test(i.id) || /sono|dormir|deitar|água|agua|telas|whatsapp/i.test(i.tarefa || '');
 const rank = p => parseInt(String(p || 'P9').slice(1), 10) || 9;
@@ -320,7 +320,7 @@ function renderToday() {
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
   const gate = core.filter(i => !naoTrava(i));
-  const unlocked = gate.every(i => i.status === 'feita');
+  const tudoFeito = gate.every(i => i.status === 'feita');
   setAura(core.length ? coreDone / core.length : 0);
   const sCore = itens.filter(i => i.prioridade === 'P1');
   if (t.hoje === todayIso()) markSClosed(t.hoje, sCore.length > 0 && sCore.every(i => i.status === 'feita'));
@@ -344,8 +344,8 @@ function renderToday() {
     if (r) el.insertAdjacentHTML('beforeend', `<div class="route-hint"><img src="${CHAR.vik}" alt=""><span>NO CAMINHO: ${r.itens.map(x => esc(x.tarefa)).join(' · ')}</span></div>`);
     el.onclick = () => toggleDone(now.item, null);
     list.append(el);
-  } else if (unlocked && core.length) {
-    list.insertAdjacentHTML('beforeend', `<div class="k allclear"><img src="${CHAR.ryo}" alt=""><div><b>P1 a P3 fechadas!!</b><span>As cartas bônus estão liberadas. Ou descanse, também conta.</span></div></div>`);
+  } else if (tudoFeito && core.length) {
+    list.insertAdjacentHTML('beforeend', `<div class="k allclear"><img src="${CHAR.ryo}" alt=""><div><b>P1 a P3 fechadas!!</b><span>Pegue uma carta bônus ou descanse, também conta.</span></div></div>`);
   }
 
   // obrigatórias
@@ -380,9 +380,9 @@ function renderToday() {
   const p4 = rest.filter(i => i.prioridade === 'P4').sort((a, b) => (a.esforco_min ?? 999) - (b.esforco_min ?? 999) || a.tarefa.localeCompare(b.tarefa));
   if (p4.length) {
     list.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--c4)"><img src="${CHAR.vik}" alt=""><h2>Cartas bônus</h2><span class="count">${p4.filter(i => i.status === 'feita').length}/${p4.length}</span></div>
-      <p class="sec-sub">${unlocked ? 'Liberadas! Da mais fácil pra mais difícil.' : '🔒 Liberam quando você fechar S, A e B (sono e água não contam). Da mais fácil pra mais difícil.'}</p>`);
+      <p class="sec-sub">Pra quando der. Da mais fácil pra mais difícil.</p>`);
     const cards = document.createElement('div');
-    cards.className = 'cards' + (unlocked ? '' : ' locked');
+    cards.className = 'cards';
     p4.forEach((i, n) => {
       const c = document.createElement('div');
       c.className = 'card' + (i.status === 'feita' ? ' done' : '');
