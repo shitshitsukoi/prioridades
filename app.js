@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -104,12 +104,13 @@ async function sync({ quiet = true } = {}) {
       store.set(LS.failed, failed.slice(-20));
       markRecentSynced(okIds);
     }
-    const [today] = await Promise.all([api.get('today'), loadTasks(), restoreXp(), loadHist()]);
+    const [today, tasksOk, backupOk] = await Promise.all([api.get('today'), loadTasks(), restoreXp(), loadHist()]);
+    if (tasksOk && backupOk) await registrarMetas();
     store.set(LS.today, today);
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
     renderToday();
-    renderPend(); renderHist();
+    renderPend(); renderHist(); renderObj();
     if (!quiet) toast('Sincronizado ✓');
   } catch (e) {
     if (!quiet) toast('Não deu pra sincronizar: ' + e.message);
@@ -311,7 +312,7 @@ function renderToday() {
 
   const pend = new Set(t._pending || []);
   const canc = canceladas(), parou = rotParadas();
-  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id)).map(withOv);
+  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id) && !isObj(i.id)).map(withOv); // objetivo não é missão: não se marca
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
@@ -321,6 +322,9 @@ function renderToday() {
   const sCore = itens.filter(i => i.prioridade === 'P1');
   if (t.hoje === todayIso()) markSClosed(t.hoje, sCore.length > 0 && sCore.every(i => i.status === 'feita'));
   renderLevel();
+
+  const check = checkinEl(); if (check) list.append(check);
+  const faixa = objFaixaEl(); if (faixa) list.append(faixa);
 
   // AGORA
   const now = pickNow(itens);
@@ -443,7 +447,7 @@ function toggleDone(i, el) {
     if (!feito) return;
     setTimeout(() => toast(`"${i.tarefa}" feita`, { label: 'DESFAZER', fn: () => { const it = store.get(LS.today)?.itens?.find(x => x.id === i.id); if (it?.status === 'feita') toggleDone(it, null); } }), 50);
     const t2 = store.get(LS.today);
-    const core = (t2?.itens || []).filter(x => x.status !== 'adiada' && rank(x.prioridade) <= 3);
+    const core = (t2?.itens || []).filter(x => x.status !== 'adiada' && !isObj(x.id) && rank(x.prioridade) <= 3);
     const gate = core.filter(x => !naoTrava(x));
     if (rank(i.prioridade) <= 3 && !naoTrava(i) && gate.length && gate.every(x => x.status === 'feita')) cutin('ryo', LINES.all[0]);
     else cutin(whoFor(i));
@@ -524,17 +528,20 @@ async function restoreXp() {
   j.log.filter(l => l.data === hoje && /^R-agua-[12]$/.test(l.id)).forEach(l => { agua[+l.id.slice(-1) - 1] = l.acao === 'feito'; });
   const all = store.get('prio.agua', {}); all[hoje] = agua; store.set('prio.agua', all);
   renderPhoto(); renderHeader();
-  const days = {};
+  const days = {}, objLog = [];
   for (const l of j.log) {
     if (!l.data || !l.id) continue;
+    if (l.id.startsWith(OBJ_CK)) { objLogAplicar(objLog, l.id, l.data, l.acao === 'feito'); continue; } // progresso de objetivo não dá XP
     const d = days[l.data] ||= { ids: {} };
     if (l.acao === 'feito') { if (l.id === 'R-rank-s') d.s = true; else d.ids[l.id] = xpPtsFor(l.id, l.prioridade); }
     if (l.acao === 'desfeito') { if (l.id === 'R-rank-s') d.s = false; else delete d.ids[l.id]; }
   }
+  store.set('prio.objLog', objLog);
   const local = xpDays();
-  if (!Object.keys(days).length && Object.keys(local).length) return;
+  if (!Object.keys(days).length && Object.keys(local).length) return true;
   store.set('prio.xp', days);
   renderLevel();
+  return true;
 }
 function streak() {
   const d = xpDays(); let n = 0; const day = new Date();
@@ -713,7 +720,7 @@ function undoFromTasks(t) {
 let pendFilter = 'todas';
 async function loadTasks() {
   if (!navigator.onLine || !api.cfg().url) return;
-  try { const j = await api.get('tasks'); store.set('prio.tasks', { tarefas: j.tarefas, rotinas: j.rotinas || [], em: Date.now() }); store.set('prio.doneLocal', []); }
+  try { const j = await api.get('tasks'); store.set('prio.tasks', { tarefas: j.tarefas, rotinas: j.rotinas || [], em: Date.now() }); store.set('prio.doneLocal', []); await reaplicarObjNaFila(); return true; }
   catch (e) { console.warn(e); }
 }
 async function renderPend() {
@@ -792,7 +799,7 @@ function todoDiaEl(box, cache, ops) {
   const rs = (cache?.rotinas || []).filter(r => String(r.ativa).toLowerCase() === 'sim');
   ops.filter(o => o.type === 'rotina' && o.rotina?.ativa === 'sim' && !rs.some(r => r.id === o.rotina.id)).forEach(o => rs.push({ ...o.rotina, _fila: true }));
   Object.values(store.get('prio.rotNovas', {})).forEach(r => { if (!rs.some(x => x.id === r.id)) rs.push(r); });
-  const ativas = rs.filter(r => !parou.has(r.id));
+  const ativas = rs.filter(r => !parou.has(r.id) && !isObj(r.id)); // objetivos têm aba própria
   if (!ativas.length) return;
   box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">🔁</span><h2>Todo dia</h2><span class="count">${ativas.length}</span></div>
     <p class="sec-sub">Entram sozinhas no plano das 6h. Quando não for mais todo dia, toque em PARAR.</p>`);
@@ -833,6 +840,240 @@ function setupPend() {
     pendFilter = b.dataset.v; $$('#pendSeg button').forEach(x => x.classList.toggle('on', x === b)); renderPend();
   });
   $('#pendRefresh').onclick = async () => { await loadTasks(); renderPend(); toast(navigator.onLine ? 'Pendências atualizadas ✓' : 'Sem sinal: mostrando a última cópia'); };
+}
+
+/* ---------- Objetivos (mudança de estilo de vida) ----------
+ * Objetivo não é missão: não se marca, não trava carta bônus, não conta no rank S.
+ * A meta (horário) mora na aba Rotina. O histórico vai pro Log da planilha com o ID
+ *   R-ck|<id da rotina>|<meta HH:MM>|<valor>
+ * valor = meta (passou a valer nesse dia), folga / limite / nao (resposta da semana, Data = domingo) ou conquistado.
+ * Assim o backup que já existe traz tudo de volta em outro celular, sem mudar o Apps Script. */
+const OBJ_CK = 'R-ck|';
+const isObj = id => /^R-(sono|telas|whats)$|^R-obj-/.test(String(id || ''));
+const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
+const PASSO_MIN = 15;
+const SEMANAS_FOLGA = 2; // semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo
+
+const hmMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); };
+const minHm = n => { n = ((n % 1440) + 1440) % 1440; return pad(Math.floor(n / 60)) + ':' + pad(n % 60); };
+const fmtH = hm => { const n = hmMin(hm); return Math.floor(n / 60) + 'h' + (n % 60 ? pad(n % 60) : ''); };
+/** Diferença em minutos pelo caminho mais curto do relógio (23:30 → 00:15 = +45). */
+const difMin = (de, para) => ((hmMin(para) - hmMin(de) + 2160) % 1440) - 720;
+
+/** Hora de acordar: a que está escrita no nome da rotina de sono; sem ela, 8h depois de deitar. */
+function horaAcordar(o) {
+  const m = /acordar (?:às )?(\d{1,2})(?:h|:)(\d{2})?/i.exec(o.tarefa || '');
+  return m ? pad(+m[1]) + ':' + (m[2] || '00') : minHm(hmMin(o.horario) + 480);
+}
+function nomeComHora(o, hm) {
+  if (o.id === 'R-sono') return `Sono: deitar às ${fmtH(hm)} (acordar ${fmtH(minHm(hmMin(horaAcordar(o)) + difMin(o.horario, hm)))})`;
+  if (o.id === 'R-telas') return `Parar com as telas às ${fmtH(hm)}`;
+  if (o.id === 'R-whats') return `WhatsApp só até ${fmtH(hm)}`;
+  return o.tarefa;
+}
+const objTitulo = o => ({ 'R-sono': 'Dormir e acordar', 'R-telas': 'Telas desligadas', 'R-whats': 'WhatsApp fechado' })[o.id] || o.tarefa;
+const objAtivo = o => String(o.ativa).toLowerCase() === 'sim';
+function objetivos() {
+  const rs = (store.get('prio.tasks')?.rotinas || []).filter(r => isObj(r.id));
+  const lista = rs.length ? rs : (store.get(LS.today)?.itens || []).filter(i => isObj(i.id)).map(i => ({ id: i.id, tarefa: i.tarefa, horario: i.inicio, ativa: 'sim' }));
+  return lista.sort((a, b) => (a.horario || '99').localeCompare(b.horario || '99'));
+}
+
+/* histórico */
+function objLogAplicar(log, id, data, feito) {
+  const [, rid, meta, v] = id.split('|');
+  const semanal = v in OBJ_RESP;
+  // resposta da semana: a última vale. Metas ficam todas, na ordem, pra saber de onde ele partiu
+  const i = semanal ? log.findIndex(x => x.rid === rid && x.data === data && x.v in OBJ_RESP) : -1;
+  if (i >= 0 && (feito || log[i].v === v)) log.splice(i, 1);
+  if (feito) log.push({ rid, meta, v, data });
+}
+function objRegistrar(o, v, data = todayIso(), feito = true) {
+  const meta = o.horario || '', id = `${OBJ_CK}${o.id}|${meta}|${v}`;
+  const log = store.get('prio.objLog', []);
+  objLogAplicar(log, id, data, feito);
+  store.set('prio.objLog', log);
+  const txt = { meta: 'meta em vigor', conquistado: 'conquistado' }[v] || OBJ_RESP[v][1].toLowerCase();
+  return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Objetivo · ${o.tarefa} · ${txt}` });
+}
+const objHist = rid => store.get('prio.objLog', []).filter(x => x.rid === rid).sort((a, b) => a.data.localeCompare(b.data));
+/** Meta nova ou mudada (no app ou direto na planilha) entra no histórico uma vez. */
+async function registrarMetas() {
+  for (const o of objetivos().filter(objAtivo)) {
+    const ult = objHist(o.id).filter(x => x.v === 'meta').at(-1);
+    if (!ult || ult.meta !== (o.horario || '')) await objRegistrar(o, 'meta');
+  }
+}
+/** Semanas seguidas com folga desde que a meta atual começou. */
+function semanasFolga(o) {
+  const h = objHist(o.id), desde = h.filter(x => x.v === 'meta').at(-1)?.data || '';
+  const resp = h.filter(x => x.v in OBJ_RESP && x.data >= desde && x.meta === (o.horario || ''));
+  let n = 0;
+  for (let i = resp.length - 1; i >= 0 && resp[i].v === 'folga'; i--) n++;
+  return n;
+}
+
+/* mudanças: gravam na aba Rotina, que é o que o plano das 6h lê */
+function objSalvar(o, campos) {
+  const c = store.get('prio.tasks') || { tarefas: [], rotinas: [] };
+  c.rotinas ||= [];
+  const x = c.rotinas.find(r => r.id === o.id);
+  if (x) Object.assign(x, campos); else c.rotinas.push({ ...o, ...campos });
+  store.set('prio.tasks', c);
+  return enqueue({ type: 'rotina', rotina: { id: o.id, tarefa: o.tarefa, ativa: 'sim', ...campos } });
+}
+/** A lista da planilha pode chegar antes de a fila subir: não deixa a mudança recém-feita voltar atrás. */
+async function reaplicarObjNaFila() {
+  const ops = (await queue.all()).filter(op => op.type === 'rotina' && isObj(op.rotina?.id));
+  if (!ops.length) return;
+  const c = store.get('prio.tasks');
+  ops.forEach(({ rotina }) => { const x = c.rotinas.find(r => r.id === rotina.id); if (x) Object.assign(x, rotina); else c.rotinas.push({ ...rotina }); });
+  store.set('prio.tasks', c);
+}
+function objMudarHora(o, hm) {
+  const campos = { horario: hm, tarefa: nomeComHora(o, hm) }, novo = { ...o, ...campos };
+  objSalvar(o, campos);
+  objRegistrar(novo, 'meta');
+  cutin('boru', `Meta nova: ${fmtH(hm)}. Sem pressa, é estilo de vida.`);
+  renderObj(); renderToday();
+}
+function objConquistar(o) {
+  objSalvar(o, { ativa: 'não' });
+  objRegistrar(o, 'conquistado');
+  cutin('ryo', 'OBJETIVO CONQUISTADO!! Isso já é você.');
+  renderObj(); renderToday();
+}
+function objReativar(o) {
+  objSalvar(o, { ativa: 'sim' });
+  objRegistrar(o, 'meta');
+  toast(`"${objTitulo(o)}" voltou pros objetivos`);
+  renderObj(); renderToday();
+}
+
+/* Hoje: faixa em destaque, só leitura */
+function objFaixaEl() {
+  const os = objetivos().filter(objAtivo);
+  if (!os.length) return null;
+  const agora = nowHM();
+  const noite = h => h >= '18:00' && (agora >= h || agora < '05:00');
+  const cel = [];
+  os.forEach(o => {
+    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ' }[o.id] || o.tarefa;
+    cel.push([pre, o.horario ? fmtH(o.horario) : '★', o.horario && noite(o.horario)]);
+    if (o.id === 'R-sono' && o.horario) cel.push(['ACORDAR', fmtH(horaAcordar(o)), false]);
+  });
+  const el = document.createElement('div');
+  el.className = 'k objs';
+  el.innerHTML = `<div class="objs-hd"><b>MEUS OBJETIVOS</b><button type="button" class="mini">PROGRESSO →</button></div>
+    <div class="objs-g">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
+  $('.mini', el).onclick = () => $('.tabbar [data-view=obj]').click();
+  return el;
+}
+
+/* Pergunta da semana: aparece no domingo e fica até terça se não for respondida */
+function domingoDaSemana() {
+  const d = new Date();
+  if (d.getDay() > 2) return null;
+  d.setDate(d.getDate() - d.getDay());
+  return isoDate(d);
+}
+function checkinEl() {
+  const dom = domingoDaSemana();
+  if (!dom) return null;
+  const falta = objetivos().filter(objAtivo).filter(o => {
+    const h = objHist(o.id);
+    return h.some(x => x.v === 'meta' && x.data < dom) && !h.some(x => x.data === dom && x.v in OBJ_RESP); // objetivo criado hoje ainda não tem semana
+  });
+  if (!falta.length) return null;
+  const el = document.createElement('div');
+  el.className = 'k check';
+  el.innerHTML = `<div class="check-hd"><img src="${CHAR.boru}" alt=""><div><small>1 VEZ POR SEMANA</small><h2>Como foi a semana?</h2></div></div>`;
+  falta.forEach(o => {
+    const row = document.createElement('div');
+    row.className = 'check-r';
+    row.innerHTML = `<b>${esc(objTitulo(o))}${o.horario ? ` · ${fmtH(o.horario)}` : ''}</b><div>${Object.entries(OBJ_RESP).map(([v, [ic, l, cor]]) => `<button type="button" data-v="${v}" style="--c:${cor}">${ic} ${l}</button>`).join('')}</div>`;
+    row.onclick = e => {
+      const v = e.target.closest('button')?.dataset.v; if (!v) return;
+      objRegistrar(o, v, dom); renderObj(); renderToday();
+      toast(`${objTitulo(o)}: ${OBJ_RESP[v][1].toLowerCase()}`, { label: 'DESFAZER', fn: () => { objRegistrar(o, v, dom, false); renderObj(); renderToday(); } });
+    };
+    el.append(row);
+  });
+  return el;
+}
+
+/* Aba Objetivos */
+let objAberto = null; // {id, hm}: ajuste de horário aberto
+function renderObj() {
+  const box = $('#objList'); if (!box) return;
+  const todos = objetivos();
+  box.innerHTML = '';
+  const check = checkinEl(); if (check) box.append(check);
+  const ativos = todos.filter(objAtivo), fim = todos.filter(o => !objAtivo(o));
+  if (!ativos.length) box.insertAdjacentHTML('beforeend', `<div class="k pend-empty"><img src="${CHAR.boru}" alt=""><p>${store.get('prio.tasks') ? 'Nenhum objetivo ativo. Crie um aqui embaixo.' : 'Conecte-se pra carregar seus objetivos.'}</p></div>`);
+  ativos.forEach(o => box.append(objCard(o)));
+  if (!fim.length) return;
+  box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--a)"><span class="rank">★</span><h2>Conquistados</h2><span class="count">${fim.length}</span></div>`);
+  const ul = document.createElement('div'); ul.className = 'plist';
+  fim.forEach(o => {
+    const q = objHist(o.id).filter(x => x.v === 'conquistado').at(-1);
+    const row = document.createElement('div');
+    row.className = 'prow'; row.style.setProperty('--c', 'var(--a)');
+    row.innerHTML = `<div class="pt"><b>${esc(objTitulo(o))}</b><div class="meta">${o.horario ? `<i>${fmtH(o.horario)}</i>` : ''}${q ? `<i>desde ${fmtDate(q.data)}</i>` : ''}</div></div><button type="button" class="mini">REATIVAR</button>`;
+    $('.mini', row).onclick = () => objReativar(o);
+    ul.append(row);
+  });
+  box.append(ul);
+}
+function objCard(o) {
+  const h = objHist(o.id), metas = h.filter(x => x.v === 'meta'), resp = h.filter(x => x.v in OBJ_RESP).slice(-12);
+  const ini = metas.find(x => x.meta), atual = metas.at(-1);
+  const el = document.createElement('article');
+  el.className = 'k objc';
+  const horas = !o.horario ? '' : o.id === 'R-sono'
+    ? `<div class="objc-h"><span><small>DEITAR</small>${fmtH(o.horario)}</span><span><small>ACORDAR</small>${fmtH(horaAcordar(o))}</span></div>`
+    : `<div class="objc-h"><span><small>ATÉ</small>${fmtH(o.horario)}</span></div>`;
+  const dif = ini && o.horario ? difMin(ini.meta, o.horario) : 0;
+  const caminho = dif ? `Começou em ${fmtH(ini.meta)}. Hoje está ${Math.abs(dif)} min mais ${dif < 0 ? 'cedo' : 'tarde'}.` : '';
+  el.innerHTML = `<h3>${esc(objTitulo(o))}</h3>${horas}
+    <p class="small">${atual ? `Nesta meta desde ${fmtDate(atual.data)}. ` : ''}${caminho}</p>
+    <div class="objc-w" role="img" aria-label="${resp.length ? 'Semanas: ' + resp.map(x => OBJ_RESP[x.v][1].toLowerCase()).join(', ') : 'Sem semanas registradas'}">${
+      Array.from({ length: 12 }, (_, i) => { const x = resp[i]; return x ? `<i style="--c:${OBJ_RESP[x.v][2]}">${OBJ_RESP[x.v][0]}</i>` : '<i></i>'; }).join('')}</div>`;
+  const n = semanasFolga(o), prox = o.horario && minHm(hmMin(o.horario) - PASSO_MIN);
+  if (n >= SEMANAS_FOLGA) el.insertAdjacentHTML('beforeend', `<div class="objc-s"><b>${n} semanas com folga.</b> ${prox ? `Dá pra passar pra ${fmtH(prox)} ou dar como conquistado.` : 'Se já é natural, dê como conquistado.'}</div>`);
+  const bt = document.createElement('div'); bt.className = 'objc-b';
+  if (o.horario && objAberto?.id === o.id) {
+    bt.innerHTML = `<button type="button" data-a="menos">−15 min</button><strong>${fmtH(objAberto.hm)}</strong><button type="button" data-a="mais">+15 min</button>
+      <button type="button" data-a="ok" class="ok"${objAberto.hm === o.horario ? ' disabled' : ''}>SALVAR</button><button type="button" data-a="x">VOLTAR</button>`;
+  } else bt.innerHTML = `${o.horario ? '<button type="button" data-a="abrir">AJUSTAR HORÁRIO</button>' : ''}<button type="button" data-a="fim">★ CONQUISTEI</button>`;
+  bt.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'fim') {
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'TIRAR DO HOJE?'; setTimeout(() => { b.classList.remove('armed'); b.textContent = '★ CONQUISTEI'; }, 3000); return; }
+      return objConquistar(o);
+    }
+    if (a === 'ok') { const hm = objAberto.hm; objAberto = null; return objMudarHora(o, hm); }
+    if (a === 'abrir') objAberto = { id: o.id, hm: n >= SEMANAS_FOLGA ? prox : o.horario };
+    if (a === 'menos' || a === 'mais') objAberto.hm = minHm(hmMin(objAberto.hm) + (a === 'mais' ? PASSO_MIN : -PASSO_MIN));
+    if (a === 'x') objAberto = null;
+    renderObj();
+  };
+  el.append(bt);
+  return el;
+}
+function setupObj() {
+  $('#objForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const nome = $('#objNome').value.trim(); if (!nome) return;
+    const slug = fold(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'objetivo';
+    const o = { id: `R-obj-${slug}-${uid().slice(0, 4)}`, tarefa: nome, prioridade: 'P1', horario: $('#objHora').value, ativa: 'sim', notas: 'Objetivo de estilo de vida (criado no app)' };
+    objSalvar(o, { prioridade: o.prioridade, horario: o.horario, notas: o.notas });
+    objRegistrar(o, 'meta');
+    e.target.reset();
+    renderObj(); renderToday();
+    toast('Objetivo criado');
+  });
 }
 
 /* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
@@ -1185,6 +1426,7 @@ function setupTabs() {
     $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
     if (v === 'inbox') setTimeout(() => $('#capText').focus(), 50);
     if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }
+    if (v === 'obj') { renderObj(); loadTasks().then(renderObj); }
     if (v === 'hist') { renderHist(); loadHist().then(renderHist); }
     if (v === 'ajustes') { const c = api.cfg(); $('#setUrl').value = c.url || ''; $('#setToken').value = c.token || ''; renderSettings(); }
     window.scrollTo({ top: 0 });
@@ -1199,7 +1441,7 @@ async function renderNet() {
   else b.classList.add('hidden');
 }
 
-function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); }
+function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); renderObj(); }
 
 /* ---------- Utilidades ---------- */
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -1241,6 +1483,7 @@ setupInbox();
 setupSettings();
 setupOnboarding();
 setupPend();
+setupObj();
 
 if (!api.cfg().onboarded) showOnboarding(0);
 else {

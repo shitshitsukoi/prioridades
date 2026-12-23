@@ -455,3 +455,43 @@ input[type=date], input[type=time] { color-scheme: light; }
 .rkpick { width: 100%; }
 .rkpick button.on { background: var(--c); color: #fff; }
 .prow .rk { flex: none; border: 2px solid var(--ink); background: #fff; font: 900 .65rem Inter; padding: 3px 6px; color: var(--ink); }
+
+/* ---------- v2.8: objetivos ---------- */
+.tabbar button:not(.add) { font-size: .56rem; letter-spacing: 0; padding: 14px 2px; }
+.objs { background: var(--ink); color: #fff; padding: 8px; margin-bottom: 8px; filter: none; box-shadow: 4px 4px 0 var(--sky); }
+.objs-hd { display: flex; align-items: center; margin-bottom: 7px; }
+.objs-hd b { font: 900 .74rem Inter; letter-spacing: 2px; color: var(--a); }
+.objs-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 5px; }
+.objs-g div { background: #fff; color: var(--ink); padding: 6px 4px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.objs-g small { font: 800 .56rem/1.15 Inter; overflow-wrap: anywhere; text-transform: uppercase; }
+.objs-g strong { font: 900 1.4rem/1.15 "Inter Display", Inter; letter-spacing: -.5px; }
+.objs-g em { font: 900 .54rem Inter; letter-spacing: 1px; }
+.objs-g .on { background: var(--a); }
+.obj-head { background: linear-gradient(135deg, var(--sky), var(--b)); }
+.obj-leg { margin: 10px 0; }
+.check { background: #e3f4ff; padding: 10px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--sky); }
+.check-hd { display: flex; gap: 10px; align-items: center; }
+.check-hd img { width: 54px; height: 54px; object-fit: cover; border: 2.5px solid var(--ink); }
+.check-hd small { font: 800 .62rem "JetBrains Mono", monospace; letter-spacing: 1px; }
+.check-hd h2 { margin: 0; font: 900 1.25rem/1 "Inter Display", Inter; }
+.check-r { margin-top: 10px; }
+.check-r b { font: 800 .82rem Inter; }
+.check-r div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 5px; }
+.check-r button { min-height: 44px; border: 2.5px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--c); font: 900 .66rem Inter; padding: 4px 2px; }
+.objc { padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--sky); }
+.objc h3 { margin: 0; font: 900 1rem Inter; text-transform: uppercase; overflow-wrap: anywhere; }
+.objc-h { display: flex; gap: 22px; margin-top: 8px; }
+.objc-h span { font: 900 2.3rem/1 "Inter Display", Inter; letter-spacing: -1px; }
+.objc-h small { display: block; font: 800 .62rem "JetBrains Mono", monospace; letter-spacing: 1px; margin-bottom: 2px; }
+.objc p { margin: 8px 0; }
+.objc-w { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+.objc-w i { aspect-ratio: 1; border: 2px solid rgba(20,17,15,.25); display: grid; place-items: center; font: 900 .72rem Inter; }
+.objc-w i[style] { background: var(--c); border-color: var(--ink); }
+.objc-s { margin-top: 10px; background: #dff6e8; border: 2px solid var(--ink); padding: 8px; font: 600 .82rem/1.35 Inter; }
+.objc-b { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.objc-b button { flex: 1 1 auto; min-height: 42px; border: 2.5px solid var(--ink); background: #fff; font: 900 .7rem Inter; padding: 4px 10px; }
+.objc-b button.ok, .objc-b button.armed { background: var(--s); color: #fff; }
+.objc-b button:disabled { opacity: .4; }
+.objc-b strong { flex: 0 0 62px; text-align: center; font: 900 1.3rem "Inter Display", Inter; }
+.obj-new { margin-top: 0; }
+.obj-new summary { padding: 6px 0; }
