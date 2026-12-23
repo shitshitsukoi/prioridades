@@ -11,7 +11,7 @@ App pessoal (PWA) que mostra as prioridades do dia. Os dados ficam numa planilha
 - **Tarefas**: ID, Tarefa, Prioridade (P1–P5), Classe (hoje/backlog), Status (aberta/feita/cancelada), Criada em, Prazo, Adiamentos, Local/rota, Notas, Prioridade manual, Horário, Esforço (min), Atualizada em, Concluída em, Origem
 - **Plano do dia**: Data, Ordem, ID da tarefa, Tarefa, Prioridade, Classe, Início, Fim, Esforço (min), Tipo (rotina/tarefa/agenda), Status, Notas, Gerado em, Gerado por. O agente das 6h grava aqui; se não houver linhas para hoje, o app monta um plano provisório pelas regras.
 - **Log**: cada feito/desfeito/adiado. O histórico dos objetivos também fica aqui, com ID `R-ck|<rotina>|<meta>|<valor>`: `meta` (passou a valer), `folga`/`limite`/`nao` (resposta da semana, Data = domingo) ou `conquistado`
-- **Rotina**: inegociáveis diários (P1) e hábitos (P3). `R-sono`, `R-telas`, `R-whats` e `R-obj-*` são **objetivos**: o app mostra em destaque, sem marcar, e na aba OBJETIVOS
+- **Rotina**: inegociáveis diários (P1) e hábitos (P3). `R-sono`, `R-telas`, `R-whats` e `R-obj-*` são **objetivos**: o app mostra em destaque, sem marcar, e na aba OBJETIVOS. O sono é comparado com o cronograma `ESCADA_SONO` em `app.js` (datas do projeto Rotina; mudou lá, muda aqui)
 - **Config**: token, fuso, fim da SUSEME, hora do plano
 
 O token não fica no código: está só na aba Config e no celular.
