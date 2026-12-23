@@ -251,9 +251,10 @@ function cutin(who, text) {
 
 /* Missão estourada: o agente das 6h escreve "ESTOUROU" nas notas (P2 não feita que virou P1 ou adiada 3x). */
 const taskById = id => (store.get('prio.tasks')?.tarefas || []).find(t => t.id === id);
-/* Rank C e seladas (P4/P5) ficam disponíveis, sem cobrança por adiamento. */
+/* Rank C e seladas (P4/P5) não são cobradas pelo contador de adiamentos.
+ * A C só estoura quando o plano das 6h marca (30 dias parada, sem data limite). */
 const cobra = p => p !== 'P4' && p !== 'P5';
-const isFuria = i => cobra(i.prioridade) && (/estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3);
+const isFuria = i => i.prioridade === 'P4' ? /estourou/i.test(i.notas || '') : cobra(i.prioridade) && (/estourou/i.test(i.notas || '') || (store.get('prio.adiadas', {})[i.id] || 0) >= 3 || (parseInt(taskById(i.id)?.adiamentos, 10) || 0) >= 3);
 /** Canceladas: as marcadas neste celular + as que a planilha já mostra como canceladas. */
 const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
@@ -1246,9 +1247,30 @@ function setupInbox() {
     $$('.seg').forEach(seg => $$('button', seg).forEach((x, idx) => x.classList.toggle('on', idx === 0)));
     renderRecent();
     cutin('vik', navigator.onLine ? 'Missão pregada no quadro!' : 'Sem sinal, mas anotei! Sobe quando voltar a conexão.');
+    if (task.prioridade === 'P4' && !task.prazo) perguntarPrazo(task);
+    else $('#prazoAsk')?.remove();
     await enqueue({ type: 'add', task });
-    $('#capText').focus();
+    if (!$('#prazoAsk')) $('#capText').focus();
   });
+}
+
+/** Rank C sem prazo: a tarefa já foi salva; aqui só pergunta se tem data limite. */
+function perguntarPrazo(task) {
+  $('#prazoAsk')?.remove();
+  const el = document.createElement('div');
+  el.id = 'prazoAsk'; el.className = 'k capture';
+  el.innerHTML = `<span class="cap-label">TEM DATA LIMITE?</span><p class="small">"${esc(task.tarefa)}" foi salva como rank C.</p>
+    <label class="field"><span>Data limite</span><input type="date" min="${todayIso()}"></label>
+    <div class="rd-btns"><button type="button" class="btn primary" data-a="ok">SALVAR DATA</button><button type="button" class="btn ghost" data-a="sem">SEM DATA</button></div>`;
+  $('[data-a=ok]', el).onclick = async () => {
+    const prazo = $('input', el).value;
+    if (!prazo) return toast('Escolha a data ou toque em SEM DATA');
+    el.remove(); toast(`Data limite: ${fmtDate(prazo)} ✓`);
+    await enqueue({ type: 'update', id: task.id, fields: { prazo } });
+  };
+  $('[data-a=sem]', el).onclick = () => el.remove();
+  $('#captureForm').after(el);
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 /** "🔁 TODO DIA" no registro: vira uma linha na aba Rotina (sem período). Para tirar: Pendências > Todo dia > PARAR. */
