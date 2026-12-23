@@ -856,8 +856,8 @@ const PASSO_MIN = 15;
 const semanasPraSugerir = o => o.id === 'R-sono' ? 1 : 2;
 /* Cronograma do sono (projeto Rotina): [a partir de, hora de acordar]. É só referência: o horário avança por folga,
  * e o app avisa quando ele fica mais de ATRASO_MAX dias atrás. Se as datas mudarem no Rotina, mudar aqui também. */
-const ESCADA_SONO = [['2026-12-22', '07:00'], ['2026-12-24', '06:45'], ['2026-12-26', '06:30'], ['2026-12-28', '06:15'],
-  ['2026-12-30', '06:00'], ['2027-01-05', '05:45'], ['2027-01-09', '05:30']];
+const ESCADA_SONO = [['2026-12-22', '07:00'], ['2027-01-03', '06:45'], ['2027-01-10', '06:30'], ['2027-01-17', '06:15'],
+  ['2027-01-24', '06:00'], ['2027-01-31', '05:45'], ['2027-02-07', '05:30']]; // 7h vale 2 semanas: Natal e Ano Novo
 const ATRASO_MAX = 7;
 
 const hmMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); };
