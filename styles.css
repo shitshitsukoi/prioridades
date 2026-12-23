@@ -497,3 +497,6 @@ input[type=date], input[type=time] { color-scheme: light; }
 .obj-new summary { padding: 6px 0; }
 .objs-a { margin: 8px 0 0; background: var(--s); color: #fff; border: 2px solid #fff; padding: 7px 8px; font: 600 .8rem/1.35 Inter; }
 .objc-s.fora { background: #ffe0dc; border-color: var(--s); }
+.objs-g.g5 { grid-template-columns: repeat(6, 1fr); }
+.objs-g.g5 div { grid-column: span 2; }
+.objs-g.g5 div:nth-child(n+4) { grid-column: span 3; }

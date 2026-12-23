@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.9.0';
+const VERSION = '2.10.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -849,7 +849,7 @@ function setupPend() {
  * valor = meta (passou a valer nesse dia), folga / limite / nao (resposta da semana, Data = domingo) ou conquistado.
  * Assim o backup que já existe traz tudo de volta em outro celular, sem mudar o Apps Script. */
 const OBJ_CK = 'R-ck|';
-const isObj = id => /^R-(sono|telas|whats)$|^R-obj-/.test(String(id || ''));
+const isObj = id => /^R-(sono|telas|whats|leitura)$|^R-obj-/.test(String(id || ''));
 const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
 const PASSO_MIN = 15;
 // semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo (sono: 1, pra chegar às 5h30 antes do internato)
@@ -887,12 +887,12 @@ function nomeComHora(o, hm) {
   if (o.id === 'R-whats') return `WhatsApp só até ${fmtH(hm)}`;
   return o.tarefa;
 }
-const objTitulo = o => ({ 'R-sono': 'Dormir e acordar', 'R-telas': 'Telas desligadas', 'R-whats': 'WhatsApp fechado' })[o.id] || o.tarefa;
+const objTitulo = o => ({ 'R-sono': 'Dormir e acordar', 'R-telas': 'Telas desligadas', 'R-whats': 'WhatsApp fechado', 'R-leitura': 'Leitura antes de dormir' })[o.id] || o.tarefa;
 const objAtivo = o => String(o.ativa).toLowerCase() === 'sim';
 function objetivos() {
   const rs = (store.get('prio.tasks')?.rotinas || []).filter(r => isObj(r.id));
   const lista = rs.length ? rs : (store.get(LS.today)?.itens || []).filter(i => isObj(i.id)).map(i => ({ id: i.id, tarefa: i.tarefa, horario: i.inicio, ativa: 'sim' }));
-  return lista.sort((a, b) => (a.horario || '99').localeCompare(b.horario || '99'));
+  return lista.sort((a, b) => (a.horario || '99').localeCompare(b.horario || '99') || (a.id === 'R-leitura') - (b.id === 'R-leitura')); // no empate, a leitura vem depois do WhatsApp
 }
 
 /* histórico */
@@ -950,6 +950,9 @@ function objMudarHora(o, hm) {
   const campos = { horario: hm, tarefa: nomeComHora(o, hm) }, novo = { ...o, ...campos };
   objSalvar(o, campos);
   objRegistrar(novo, 'meta');
+  // a leitura começa quando o WhatsApp fecha: se estavam no mesmo horário, andam juntas
+  const leitura = o.id === 'R-whats' && objetivos().find(x => x.id === 'R-leitura' && objAtivo(x) && x.horario === o.horario);
+  if (leitura) { objSalvar(leitura, { horario: hm }); objRegistrar({ ...leitura, horario: hm }, 'meta'); }
   cutin('boru', `Meta nova: ${fmtH(hm)}. Sem pressa, é estilo de vida.`);
   renderObj(); renderToday();
 }
@@ -974,14 +977,14 @@ function objFaixaEl() {
   const noite = h => h >= '18:00' && (agora >= h || agora < '05:00');
   const cel = [];
   os.forEach(o => {
-    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ' }[o.id] || o.tarefa;
+    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ', 'R-leitura': 'LEITURA ÀS' }[o.id] || o.tarefa;
     cel.push([pre, o.horario ? fmtH(o.horario) : '★', o.horario && noite(o.horario)]);
     if (o.id === 'R-sono' && o.horario) cel.push(['ACORDAR', fmtH(horaAcordar(o)), false]);
   });
   const el = document.createElement('div');
   el.className = 'k objs';
   el.innerHTML = `<div class="objs-hd"><b>MEUS OBJETIVOS</b><button type="button" class="mini">PROGRESSO →</button></div>
-    <div class="objs-g">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
+    <div class="objs-g${cel.length === 5 ? ' g5' : ''}">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
   const sono = os.find(o => o.id === 'R-sono'), crono = sono && escadaSono(sono);
   if (crono?.fora) el.insertAdjacentHTML('beforeend', `<p class="objs-a"><b>Fora do cronograma.</b> Hoje era pra acordar às ${fmtH(crono.prevista)}. Sua meta está ${crono.atraso} dias atrás.</p>`);
   $('.mini', el).onclick = () => $('.tabbar [data-view=obj]').click();
@@ -1050,7 +1053,7 @@ function objCard(o) {
   el.className = 'k objc';
   const horas = !o.horario ? '' : o.id === 'R-sono'
     ? `<div class="objc-h"><span><small>DEITAR</small>${fmtH(o.horario)}</span><span><small>ACORDAR</small>${fmtH(horaAcordar(o))}</span></div>`
-    : `<div class="objc-h"><span><small>ATÉ</small>${fmtH(o.horario)}</span></div>`;
+    : `<div class="objc-h"><span><small>${/^R-(telas|whats)$/.test(o.id) ? 'ATÉ' : 'ÀS'}</small>${fmtH(o.horario)}</span></div>`;
   const dif = ini && o.horario ? difMin(ini.meta, o.horario) : 0;
   const caminho = dif ? `Começou em ${fmtH(ini.meta)}. Hoje está ${Math.abs(dif)} min mais ${dif < 0 ? 'cedo' : 'tarde'}.` : '';
   el.innerHTML = `<h3>${esc(objTitulo(o))}</h3>${horas}
@@ -1061,7 +1064,7 @@ function objCard(o) {
   if (cr) el.insertAdjacentHTML('beforeend', cr.fora
     ? `<div class="objc-s fora"><b>Fora do cronograma.</b> O plano pra hoje era ${fmtH(cr.prevista)}, e sua meta está ${cr.atraso} dias atrás. Se a meta atual já está fácil, aperte 15 min. Se não, o plano precisa de datas novas.</div>`
     : `<p class="small">Cronograma pra hoje: acordar às ${fmtH(cr.prevista)}.${cr.atraso ? ` Você está ${cr.atraso} ${cr.atraso > 1 ? 'dias' : 'dia'} atrás.` : ' Em dia.'}</p>`);
-  const n = semanasFolga(o), prox = o.horario && minHm(hmMin(o.horario) - PASSO_MIN);
+  const n = semanasFolga(o), prox = o.horario && o.id !== 'R-leitura' && minHm(hmMin(o.horario) - PASSO_MIN);
   if (n >= semanasPraSugerir(o)) el.insertAdjacentHTML('beforeend', `<div class="objc-s"><b>${n} ${n > 1 ? 'semanas' : 'semana'} com folga.</b> ${prox ? `Dá pra passar pra ${fmtH(prox)} ou dar como conquistado.` : 'Se já é natural, dê como conquistado.'}</div>`);
   const bt = document.createElement('div'); bt.className = 'objc-b';
   if (o.horario && objAberto?.id === o.id) {
@@ -1076,7 +1079,7 @@ function objCard(o) {
       return objConquistar(o);
     }
     if (a === 'ok') { const hm = objAberto.hm; objAberto = null; return objMudarHora(o, hm); }
-    if (a === 'abrir') objAberto = { id: o.id, hm: n >= semanasPraSugerir(o) ? prox : o.horario };
+    if (a === 'abrir') objAberto = { id: o.id, hm: prox && n >= semanasPraSugerir(o) ? prox : o.horario };
     if (a === 'menos' || a === 'mais') objAberto.hm = minHm(hmMin(objAberto.hm) + (a === 'mais' ? PASSO_MIN : -PASSO_MIN));
     if (a === 'x') objAberto = null;
     renderObj();
