@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.8.0';
+const VERSION = '2.9.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -852,7 +852,13 @@ const OBJ_CK = 'R-ck|';
 const isObj = id => /^R-(sono|telas|whats)$|^R-obj-/.test(String(id || ''));
 const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
 const PASSO_MIN = 15;
-const SEMANAS_FOLGA = 2; // semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo
+// semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo (sono: 1, pra chegar às 5h30 antes do internato)
+const semanasPraSugerir = o => o.id === 'R-sono' ? 1 : 2;
+/* Cronograma do sono (projeto Rotina): [a partir de, hora de acordar]. É só referência: o horário avança por folga,
+ * e o app avisa quando ele fica mais de ATRASO_MAX dias atrás. Se as datas mudarem no Rotina, mudar aqui também. */
+const ESCADA_SONO = [['2026-12-22', '07:00'], ['2027-01-03', '06:45'], ['2027-01-10', '06:30'], ['2027-01-17', '06:15'],
+  ['2027-01-24', '06:00'], ['2027-01-31', '05:45'], ['2027-02-07', '05:30']]; // 7h vale 2 semanas: Natal e Ano Novo
+const ATRASO_MAX = 7;
 
 const hmMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); };
 const minHm = n => { n = ((n % 1440) + 1440) % 1440; return pad(Math.floor(n / 60)) + ':' + pad(n % 60); };
@@ -864,6 +870,16 @@ const difMin = (de, para) => ((hmMin(para) - hmMin(de) + 2160) % 1440) - 720;
 function horaAcordar(o) {
   const m = /acordar (?:às )?(\d{1,2})(?:h|:)(\d{2})?/i.exec(o.tarefa || '');
   return m ? pad(+m[1]) + ':' + (m[2] || '00') : minHm(hmMin(o.horario) + 480);
+}
+/** Compara o sono com o cronograma: hora prevista pra hoje e há quantos dias ele devia ter saído da hora atual. */
+function escadaSono(o) {
+  if (o.id !== 'R-sono' || !o.horario) return null;
+  const hoje = todayIso(), acorda = horaAcordar(o);
+  const prevista = ESCADA_SONO.filter(([d]) => d <= hoje).at(-1)?.[1];
+  if (!prevista) return null;
+  const prox = ESCADA_SONO.find(([, h]) => h < acorda); // primeiro degrau mais cedo que a hora dele
+  const atraso = prox ? Math.max(0, Math.round((new Date(hoje + 'T12:00') - new Date(prox[0] + 'T12:00')) / 864e5)) : 0;
+  return { prevista, acorda, atraso, fora: atraso > ATRASO_MAX };
 }
 function nomeComHora(o, hm) {
   if (o.id === 'R-sono') return `Sono: deitar às ${fmtH(hm)} (acordar ${fmtH(minHm(hmMin(horaAcordar(o)) + difMin(o.horario, hm)))})`;
@@ -966,6 +982,8 @@ function objFaixaEl() {
   el.className = 'k objs';
   el.innerHTML = `<div class="objs-hd"><b>MEUS OBJETIVOS</b><button type="button" class="mini">PROGRESSO →</button></div>
     <div class="objs-g">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
+  const sono = os.find(o => o.id === 'R-sono'), crono = sono && escadaSono(sono);
+  if (crono?.fora) el.insertAdjacentHTML('beforeend', `<p class="objs-a"><b>Fora do cronograma.</b> Hoje era pra acordar às ${fmtH(crono.prevista)}. Sua meta está ${crono.atraso} dias atrás.</p>`);
   $('.mini', el).onclick = () => $('.tabbar [data-view=obj]').click();
   return el;
 }
@@ -1039,8 +1057,12 @@ function objCard(o) {
     <p class="small">${atual ? `Nesta meta desde ${fmtDate(atual.data)}. ` : ''}${caminho}</p>
     <div class="objc-w" role="img" aria-label="${resp.length ? 'Semanas: ' + resp.map(x => OBJ_RESP[x.v][1].toLowerCase()).join(', ') : 'Sem semanas registradas'}">${
       Array.from({ length: 12 }, (_, i) => { const x = resp[i]; return x ? `<i style="--c:${OBJ_RESP[x.v][2]}">${OBJ_RESP[x.v][0]}</i>` : '<i></i>'; }).join('')}</div>`;
+  const cr = escadaSono(o);
+  if (cr) el.insertAdjacentHTML('beforeend', cr.fora
+    ? `<div class="objc-s fora"><b>Fora do cronograma.</b> O plano pra hoje era ${fmtH(cr.prevista)}, e sua meta está ${cr.atraso} dias atrás. Se a meta atual já está fácil, aperte 15 min. Se não, o plano precisa de datas novas.</div>`
+    : `<p class="small">Cronograma pra hoje: acordar às ${fmtH(cr.prevista)}.${cr.atraso ? ` Você está ${cr.atraso} ${cr.atraso > 1 ? 'dias' : 'dia'} atrás.` : ' Em dia.'}</p>`);
   const n = semanasFolga(o), prox = o.horario && minHm(hmMin(o.horario) - PASSO_MIN);
-  if (n >= SEMANAS_FOLGA) el.insertAdjacentHTML('beforeend', `<div class="objc-s"><b>${n} semanas com folga.</b> ${prox ? `Dá pra passar pra ${fmtH(prox)} ou dar como conquistado.` : 'Se já é natural, dê como conquistado.'}</div>`);
+  if (n >= semanasPraSugerir(o)) el.insertAdjacentHTML('beforeend', `<div class="objc-s"><b>${n} ${n > 1 ? 'semanas' : 'semana'} com folga.</b> ${prox ? `Dá pra passar pra ${fmtH(prox)} ou dar como conquistado.` : 'Se já é natural, dê como conquistado.'}</div>`);
   const bt = document.createElement('div'); bt.className = 'objc-b';
   if (o.horario && objAberto?.id === o.id) {
     bt.innerHTML = `<button type="button" data-a="menos">−15 min</button><strong>${fmtH(objAberto.hm)}</strong><button type="button" data-a="mais">+15 min</button>
@@ -1054,7 +1076,7 @@ function objCard(o) {
       return objConquistar(o);
     }
     if (a === 'ok') { const hm = objAberto.hm; objAberto = null; return objMudarHora(o, hm); }
-    if (a === 'abrir') objAberto = { id: o.id, hm: n >= SEMANAS_FOLGA ? prox : o.horario };
+    if (a === 'abrir') objAberto = { id: o.id, hm: n >= semanasPraSugerir(o) ? prox : o.horario };
     if (a === 'menos' || a === 'mais') objAberto.hm = minHm(hmMin(objAberto.hm) + (a === 'mais' ? PASSO_MIN : -PASSO_MIN));
     if (a === 'x') objAberto = null;
     renderObj();

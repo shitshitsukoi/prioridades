@@ -495,3 +495,5 @@ input[type=date], input[type=time] { color-scheme: light; }
 .objc-b strong { flex: 0 0 62px; text-align: center; font: 900 1.3rem "Inter Display", Inter; }
 .obj-new { margin-top: 0; }
 .obj-new summary { padding: 6px 0; }
+.objs-a { margin: 8px 0 0; background: var(--s); color: #fff; border: 2px solid #fff; padding: 7px 8px; font: 600 .8rem/1.35 Inter; }
+.objc-s.fora { background: #ffe0dc; border-color: var(--s); }
