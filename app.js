@@ -851,11 +851,11 @@ function setupPend() {
  * Objetivo não é missão: não se marca, não trava carta bônus, não conta no rank S.
  * A meta (horário) mora na aba Rotina. O histórico vai pro Log da planilha com o ID
  *   R-ck|<id da rotina>|<meta HH:MM>|<valor>
- * valor = meta (passou a valer nesse dia), folga / limite / nao (resposta da semana, Data = domingo) ou conquistado.
+ * valor = meta (passou a valer nesse dia), folga / limite / parcial / nao (resposta da semana, Data = domingo) ou conquistado.
  * Assim o backup que já existe traz tudo de volta em outro celular, sem mudar o Apps Script. */
 const OBJ_CK = 'R-ck|';
 const isObj = id => /^R-(sono|telas|whats|leitura)$|^R-obj-/.test(String(id || ''));
-const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
+const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], parcial: ['½', 'PARCIAL', '#ff8a1f'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
 const OBJ_CEL = 'R-obj-celular'; // usar o mínimo possível, de acordar até o horário
 const PASSO_MIN = 15;
 const SEMANAS_SUGERIR = 2; // semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo
@@ -1004,7 +1004,8 @@ function checkinEl() {
   if (!falta.length) return null;
   const el = document.createElement('div');
   el.className = 'k check';
-  el.innerHTML = `<div class="check-hd"><img src="${CHAR.boru}" alt=""><div><small>1 VEZ POR SEMANA</small><h2>Como foi a semana?</h2></div></div>`;
+  el.innerHTML = `<div class="check-hd"><img src="${CHAR.boru}" alt=""><div><small>1 VEZ POR SEMANA</small><h2>Como foi a semana?</h2></div></div>
+    <p class="small check-lg"><b>Com folga:</b> fácil. <b>No limite:</b> cumpri, com esforço. <b>Parcial:</b> só alguns dias. <b>Não deu:</b> quase nunca.</p>`;
   falta.forEach(o => {
     const row = document.createElement('div');
     row.className = 'check-r';
