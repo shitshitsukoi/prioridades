@@ -13,7 +13,7 @@
     {"i": "d956b2aff9", "n": "Vulvovaginites", "s": "vulvovaginite", "w": 1, "b": 428}
   ],
   "dias": [
-    {"d": "2026-12-24", "a": "GO", "t": "hemorragias (10); idade gestacional, crescimento e vitalidade (4)", "w": 14, "e": [
+    {"d": "2026-12-24", "a": "GO", "t": "hemorragias (10); idade gestacional, crescimento e vitalidade (4)","p":[["hemorragias", "Caiu 10x nas últimas 5 provas"], ["idade gestacional", "Caiu 4x nas últimas 5 provas, junto com crescimento e vitalidade"], ["crescimento e vitalidade fetal", "Caiu 4x nas últimas 5 provas, junto com idade gestacional"]], "w": 14, "e": [
       {"i": "33024d02a9", "n": "Sangramento primeira metade", "s": "hemorragias", "w": 10, "b": 598},
       {"i": "ee912d8c14", "n": "Sangramento segunda metade da gestação", "s": "hemorragias", "w": 10, "b": 398},
       {"i": "a22a53fff3", "n": "Hemorragias pós parto (HPP) e rotura uterina", "s": "hemorragias", "w": 10, "b": 271},
