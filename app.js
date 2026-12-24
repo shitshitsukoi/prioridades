@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.14.0';
+const VERSION = '2.14.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1146,18 +1146,25 @@ function estPlano(c, s, hoje) {
   const tira = (lista, u) => lista.splice(lista.indexOf(u), 1);
   while (revisao.length > livres.length) { const u = pior(revisao); fora.push(u); tira(revisao, u); }
   const corpo = livres.slice(0, livres.length - revisao.length), dia = {};
+  // SUS só entra a partir de `sus`. Antes disso, sem outro menor pra juntar, o grande fica sozinho.
+  const pode = (lista, d) => lista.filter(u => u.a !== 'SUS' || d >= c.sus);
   const montar = () => {
     const resta = [...fila], dias = [];
     // já fez um dos dois de hoje: o par continua valendo pra hoje
-    const par = feitos.length === 1 && estPar(feitos[0], resta);
+    const par = feitos.length === 1 && estPar(feitos[0], pode(resta, hoje));
     if (par) tira(resta, par);
-    while (resta.length) { const u = resta.shift(), p = estPar(u, resta); if (p) tira(resta, p); dias.push(p ? [u, p] : [u]); }
-    return { par, dias };
+    corpo.forEach(d => {
+      const vale = pode(resta, d), u = vale[0], p = u && estPar(u, vale);
+      if (u) tira(resta, u);
+      if (p) tira(resta, p);
+      dias.push(u ? p ? [u, p] : [u] : null);
+    });
+    return { par, dias, sobra: resta.length };
   };
   let m = montar();
-  while (m.dias.length > corpo.length) { const u = pior(fila); fora.push(u); tira(fila, u); m = montar(); }
+  while (m.sobra) { const u = pior(fila); fora.push(u); tira(fila, u); m = montar(); }
   if (m.par) dia[hoje] = [m.par];
-  m.dias.forEach((us, k) => { dia[corpo[k]] = us; });
+  m.dias.forEach((us, k) => { if (us) dia[corpo[k]] = us; });
   revisao.forEach((u, k) => { dia[livres[corpo.length + k]] = [u]; });
   return { dia, fora };
 }
