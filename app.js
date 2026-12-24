@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.14.3';
+const VERSION = '2.15.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -851,11 +851,12 @@ function setupPend() {
  * Objetivo não é missão: não se marca, não trava carta bônus, não conta no rank S.
  * A meta (horário) mora na aba Rotina. O histórico vai pro Log da planilha com o ID
  *   R-ck|<id da rotina>|<meta HH:MM>|<valor>
- * valor = meta (passou a valer nesse dia), folga / limite / nao (resposta da semana, Data = domingo) ou conquistado.
+ * valor = meta (passou a valer nesse dia), folga / limite / parcial / nao (resposta da semana, Data = domingo) ou conquistado.
  * Assim o backup que já existe traz tudo de volta em outro celular, sem mudar o Apps Script. */
 const OBJ_CK = 'R-ck|';
 const isObj = id => /^R-(sono|telas|whats|leitura)$|^R-obj-/.test(String(id || ''));
-const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
+const OBJ_RESP = { folga: ['✓', 'COM FOLGA', '#2e9e5b'], limite: ['~', 'NO LIMITE', '#ffc928'], parcial: ['½', 'PARCIAL', '#ff8a1f'], nao: ['✕', 'NÃO DEU', '#ff4b3e'] };
+const OBJ_CEL = 'R-obj-celular'; // usar o mínimo possível, de acordar até o horário
 const PASSO_MIN = 15;
 const SEMANAS_SUGERIR = 2; // semanas seguidas com folga, na mesma meta, pra sugerir o próximo passo
 /* Sono: quem define o horário é o projeto Rotina, direto na aba Rotina (linha R-sono): Horário = deitar (HH:MM) e
@@ -875,15 +876,18 @@ function horaAcordar(o) {
 function nomeComHora(o, hm) {
   if (o.id === 'R-sono') return `Sono: deitar às ${fmtH(hm)} (acordar ${fmtH(minHm(hmMin(horaAcordar(o)) + difMin(o.horario, hm)))})`;
   if (o.id === 'R-telas') return `Parar com as telas às ${fmtH(hm)}`;
+  if (o.id === OBJ_CEL) return `Celular: o mínimo possível até ${fmtH(hm)}`;
   if (o.id === 'R-whats') return `WhatsApp só até ${fmtH(hm)}`;
   return o.tarefa;
 }
-const objTitulo = o => ({ 'R-sono': 'Dormir e acordar', 'R-telas': 'Telas desligadas', 'R-whats': 'WhatsApp fechado', 'R-leitura': 'Leitura antes de dormir' })[o.id] || o.tarefa;
+const objTitulo = o => ({ 'R-sono': 'Dormir e acordar', 'R-telas': 'Telas desligadas', 'R-whats': 'WhatsApp fechado', 'R-leitura': 'Leitura e se arrumar pra dormir', [OBJ_CEL]: 'Celular: o mínimo possível' })[o.id] || o.tarefa;
+/** Fim da leitura = início + duração da aba Rotina (inclui escovar os dentes e se arrumar). */
+const leituraFim = o => o.id === 'R-leitura' && o.horario && Number(o.duracao_min) ? minHm(hmMin(o.horario) + Number(o.duracao_min)) : '';
 const objAtivo = o => String(o.ativa).toLowerCase() === 'sim';
 function objetivos() {
   const rs = (store.get('prio.tasks')?.rotinas || []).filter(r => isObj(r.id));
   const lista = rs.length ? rs : (store.get(LS.today)?.itens || []).filter(i => isObj(i.id)).map(i => ({ id: i.id, tarefa: i.tarefa, horario: i.inicio, ativa: 'sim' }));
-  return lista.sort((a, b) => (a.horario || '99').localeCompare(b.horario || '99') || (a.id === 'R-leitura') - (b.id === 'R-leitura')); // no empate, a leitura vem depois do WhatsApp
+  return lista.sort((a, b) => (a.horario || '99').localeCompare(b.horario || '99') || (a.id === 'R-leitura') - (b.id === 'R-leitura')); // no empate, a leitura vem depois das telas e do WhatsApp
 }
 
 /* histórico */
@@ -941,8 +945,8 @@ function objMudarHora(o, hm) {
   const campos = { horario: hm, tarefa: nomeComHora(o, hm) }, novo = { ...o, ...campos };
   objSalvar(o, campos);
   objRegistrar(novo, 'meta');
-  // a leitura começa quando o WhatsApp fecha: se estavam no mesmo horário, andam juntas
-  const leitura = o.id === 'R-whats' && objetivos().find(x => x.id === 'R-leitura' && objAtivo(x) && x.horario === o.horario);
+  // a leitura começa quando as telas ou o WhatsApp param: se estavam no mesmo horário, andam juntas
+  const leitura = /^R-(telas|whats)$/.test(o.id) && objetivos().find(x => x.id === 'R-leitura' && objAtivo(x) && x.horario === o.horario);
   if (leitura) { objSalvar(leitura, { horario: hm }); objRegistrar({ ...leitura, horario: hm }, 'meta'); }
   cutin('boru', `Meta nova: ${fmtH(hm)}. Sem pressa, é estilo de vida.`);
   renderObj(); renderToday();
@@ -966,16 +970,19 @@ function objFaixaEl() {
   if (!os.length) return null;
   const agora = nowHM();
   const noite = h => h >= '18:00' && (agora >= h || agora < '05:00');
-  const cel = [];
+  const sono = os.find(o => o.id === 'R-sono' && o.horario), acorda = sono && horaAcordar(sono);
+  const cel = sono ? [['ACORDAR', fmtH(acorda), false]] : [];
   os.forEach(o => {
-    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ', 'R-leitura': 'LEITURA ÀS' }[o.id] || o.tarefa;
-    cel.push([pre, o.horario ? fmtH(o.horario) : '★', o.horario && noite(o.horario)]);
-    if (o.id === 'R-sono' && o.horario) cel.push(['ACORDAR', fmtH(horaAcordar(o)), false]);
+    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ', 'R-leitura': 'LEITURA', [OBJ_CEL]: 'CELULAR: MÍNIMO ATÉ' }[o.id] || o.tarefa;
+    const fim = leituraFim(o);
+    const on = !o.horario ? false : o.id === OBJ_CEL ? agora >= (acorda || '05:00') && agora < o.horario
+      : fim > o.horario ? agora >= o.horario && agora < fim : noite(o.horario);
+    cel.push([pre, !o.horario ? '★' : fim ? `${fmtH(o.horario)}–${fmtH(fim)}` : fmtH(o.horario), on]);
   });
   const el = document.createElement('div');
   el.className = 'k objs';
   el.innerHTML = `<div class="objs-hd"><b>MEUS OBJETIVOS</b><button type="button" class="mini">PROGRESSO →</button></div>
-    <div class="objs-g${cel.length === 5 ? ' g5' : ''}">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
+    <div class="objs-g${{ 5: ' g5', 6: ' g6' }[cel.length] || ''}">${cel.map(([l, h, on]) => `<div class="${on ? 'on' : ''}"><small>${esc(l)}</small><strong>${esc(h)}</strong>${on ? '<em>VALENDO</em>' : ''}</div>`).join('')}</div>`;
   $('.mini', el).onclick = () => $('.tabbar [data-view=obj]').click();
   return el;
 }
@@ -997,7 +1004,8 @@ function checkinEl() {
   if (!falta.length) return null;
   const el = document.createElement('div');
   el.className = 'k check';
-  el.innerHTML = `<div class="check-hd"><img src="${CHAR.boru}" alt=""><div><small>1 VEZ POR SEMANA</small><h2>Como foi a semana?</h2></div></div>`;
+  el.innerHTML = `<div class="check-hd"><img src="${CHAR.boru}" alt=""><div><small>1 VEZ POR SEMANA</small><h2>Como foi a semana?</h2></div></div>
+    <p class="small check-lg"><b>Com folga:</b> fácil. <b>No limite:</b> cumpri, com esforço. <b>Parcial:</b> só alguns dias. <b>Não deu:</b> quase nunca.</p>`;
   falta.forEach(o => {
     const row = document.createElement('div');
     row.className = 'check-r';
@@ -1042,7 +1050,7 @@ function objCard(o) {
   el.className = 'k objc';
   const horas = !o.horario ? '' : o.id === 'R-sono'
     ? `<div class="objc-h"><span><small>DEITAR</small>${fmtH(o.horario)}</span><span><small>ACORDAR</small>${fmtH(horaAcordar(o))}</span></div>`
-    : `<div class="objc-h"><span><small>${/^R-(telas|whats)$/.test(o.id) ? 'ATÉ' : 'ÀS'}</small>${fmtH(o.horario)}</span></div>`;
+    : `<div class="objc-h"><span><small>${o.id === OBJ_CEL || /^R-(telas|whats)$/.test(o.id) ? 'ATÉ' : leituraFim(o) ? 'DAS' : 'ÀS'}</small>${fmtH(o.horario)}</span>${leituraFim(o) ? `<span><small>ATÉ</small>${fmtH(leituraFim(o))}</span>` : ''}</div>`;
   const dif = ini && o.horario ? difMin(ini.meta, o.horario) : 0;
   const caminho = dif ? `Começou em ${fmtH(ini.meta)}. Hoje está ${Math.abs(dif)} min mais ${dif < 0 ? 'cedo' : 'tarde'}.` : '';
   el.innerHTML = `<h3>${esc(objTitulo(o))}</h3>${horas}
@@ -1050,7 +1058,7 @@ function objCard(o) {
     <div class="objc-w" role="img" aria-label="${resp.length ? 'Semanas: ' + resp.map(x => OBJ_RESP[x.v][1].toLowerCase()).join(', ') : 'Sem semanas registradas'}">${
       Array.from({ length: 12 }, (_, i) => { const x = resp[i]; return x ? `<i style="--c:${OBJ_RESP[x.v][2]}">${OBJ_RESP[x.v][0]}</i>` : '<i></i>'; }).join('')}</div>`;
   if (o.id === 'R-sono') el.insertAdjacentHTML('beforeend', '<p class="small">Quem define este horário é o projeto Rotina.</p>');
-  const n = o.id === 'R-sono' ? 0 : semanasFolga(o), prox = o.horario && o.id !== 'R-leitura' && minHm(hmMin(o.horario) - PASSO_MIN);
+  const n = o.id === 'R-sono' ? 0 : semanasFolga(o), prox = o.horario && o.id !== 'R-leitura' && o.id !== OBJ_CEL && minHm(hmMin(o.horario) - PASSO_MIN);
   if (n >= SEMANAS_SUGERIR) el.insertAdjacentHTML('beforeend', `<div class="objc-s"><b>${n} ${n > 1 ? 'semanas' : 'semana'} com folga.</b> ${prox ? `Dá pra passar pra ${fmtH(prox)} ou dar como conquistado.` : 'Se já é natural, dê como conquistado.'}</div>`);
   const bt = document.createElement('div'); bt.className = 'objc-b';
   if (o.horario && objAberto?.id === o.id) {

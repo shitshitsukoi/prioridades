@@ -472,9 +472,10 @@ input[type=date], input[type=time] { color-scheme: light; }
 .check-hd img { width: 54px; height: 54px; object-fit: cover; border: 2.5px solid var(--ink); }
 .check-hd small { font: 800 .62rem "JetBrains Mono", monospace; letter-spacing: 1px; }
 .check-hd h2 { margin: 0; font: 900 1.25rem/1 "Inter Display", Inter; }
+.check-lg { margin: 8px 0 0; }
 .check-r { margin-top: 10px; }
 .check-r b { font: 800 .82rem Inter; }
-.check-r div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 5px; }
+.check-r div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 5px; }
 .check-r button { min-height: 44px; border: 2.5px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--c); font: 900 .66rem Inter; padding: 4px 2px; }
 .objc { padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--sky); }
 .objc h3 { margin: 0; font: 900 1rem Inter; text-transform: uppercase; overflow-wrap: anywhere; }
@@ -493,6 +494,8 @@ input[type=date], input[type=time] { color-scheme: light; }
 .objc-b strong { flex: 0 0 62px; text-align: center; font: 900 1.3rem "Inter Display", Inter; }
 .obj-new { margin-top: 0; }
 .obj-new summary { padding: 6px 0; }
+.objs-g.g6 { grid-template-columns: repeat(3, 1fr); }
+.objs-g strong { white-space: nowrap; }
 .objs-g.g5 { grid-template-columns: repeat(6, 1fr); }
 .objs-g.g5 div { grid-column: span 2; }
 .objs-g.g5 div:nth-child(n+4) { grid-column: span 3; }
