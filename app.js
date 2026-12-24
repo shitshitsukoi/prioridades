@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.14.1';
+const VERSION = '2.14.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,11 +1129,11 @@ function estEstado(c) {
   });
   return s;
 }
-/** Quem estuda no mesmo dia que `u`: outra matéria, um grande com um menor. `g`: 1 menor, 2 grande, 3 sozinho no dia. */
+/** Quem estuda no mesmo dia que `u`: outra matéria, de preferência um médio com um fácil. `g`: 1 fácil, 2 médio, 3 difícil (sozinho no dia). */
 function estPar(u, fila) {
   if ((u.g || 3) > 2) return;
-  const outros = fila.filter(x => x !== u && x.a !== u.a && (x.g || 3) + u.g <= 3);
-  return outros.find(x => x.g === 2) || outros[0];
+  const outros = fila.filter(x => x !== u && x.a !== u.a && (x.g || 3) < 3);
+  return outros.find(x => x.g !== u.g) || outros[0];
 }
 /** Distribui o que falta pelos dias livres de hoje até a prova: dia -> temas. `ja` no estudo.json = visto antes do app, só entra nas questões. */
 function estPlano(c, s, hoje) {
@@ -1146,7 +1146,7 @@ function estPlano(c, s, hoje) {
   const tira = (lista, u) => lista.splice(lista.indexOf(u), 1);
   while (revisao.length > livres.length) { const u = pior(revisao); fora.push(u); tira(revisao, u); }
   const corpo = livres.slice(0, livres.length - revisao.length), dia = {};
-  // SUS só entra a partir de `sus`. Antes disso, sem outro menor pra juntar, o grande fica sozinho.
+  // SUS só entra a partir de `sus`. Antes disso, sem outro tema pra juntar, ele fica sozinho.
   const pode = (lista, d) => lista.filter(u => u.a !== 'SUS' || d >= c.sus);
   const montar = () => {
     const resta = [...fila], dias = [];
@@ -1314,7 +1314,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de um tema grande com um menor, de matérias diferentes. Os mais pesados ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
