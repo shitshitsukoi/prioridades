@@ -511,6 +511,11 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-g .est-t { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
 .est-g img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
 .est-t p { margin: 6px 0 0; font: 600 .86rem/1.4 Inter; }
+.est-s { clear: both; list-style: none; margin: 0; padding: 8px 0 0; }
+.est-s li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1.5px solid rgba(20,17,15,.2); font: 600 .86rem/1.3 Inter; }
+.est-s b { flex: none; font: 700 .74rem Inter; }
+.est-s .cai { font-weight: 800; }
+.est-s .cai b { background: var(--b); color: #fff; padding: 2px 6px; font-weight: 800; }
 .est-c { display: inline-block; margin-top: 8px; padding: 3px 7px; background: var(--ink); color: var(--a); font: 800 .66rem "JetBrains Mono", monospace; letter-spacing: 1px; }
 .est-dots { clear: both; display: flex; justify-content: center; gap: 2px; padding-top: 6px; }
 .est-dots button { width: 32px; height: 32px; padding: 9px; border: 0; background: none; }
@@ -541,3 +546,15 @@ input[type=date], input[type=time] { color-scheme: light; }
 .mais button { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 18px; text-align: left; color: var(--ink); opacity: 1; font-size: .95rem; letter-spacing: 0; }
 .mais button + button { border-top: 2px solid var(--ink); }
 .mais button.on { background: var(--a); color: var(--ink); }
+
+/* ---------- v2.14: "Fiz mais um" abre a lista de temas ---------- */
+.est-l { margin-top: 12px; border-top: 2.5px solid var(--ink); padding-top: 10px; }
+.est-l p { margin: 0 0 8px; font: 700 .86rem Inter; }
+.est-l details { background: #fff; border: 2.5px solid var(--ink); }
+.est-l details + details { margin-top: 6px; }
+.est-l summary { padding: 13px 12px; font: 900 .84rem Inter; cursor: pointer; }
+.est-l button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-top: 1.5px solid rgba(20,17,15,.2); background: none; color: var(--ink); text-align: left; font: 800 .86rem/1.3 Inter; }
+.est-l i { flex: 0 0 24px; height: 24px; border: 2.5px solid var(--ink); display: grid; place-items: center; font: 900 .85rem/1 Inter; }
+.est-l small { display: block; margin-top: 2px; font: 500 .76rem/1.35 Inter; }
+.est-l .ok { background: #dff6e8; }
+.est-l .ok i { background: var(--a); }
