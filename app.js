@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.12.1';
+const VERSION = '2.13.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1637,9 +1637,14 @@ async function askNotif() {
 
 /* ---------- Navegação e rede ---------- */
 function setupTabs() {
-  $$('.tabbar button').forEach(b => b.onclick = () => {
+  const mais = $('#maisBtn'), menu = $('#maisMenu');
+  const abrirMais = on => { menu.classList.toggle('hidden', !on); mais.setAttribute('aria-expanded', on); };
+  mais.onclick = () => abrirMais(menu.classList.contains('hidden'));
+  document.addEventListener('click', e => { if (!e.target.closest('#maisBtn, #maisMenu')) abrirMais(false); });
+  $$('.tabbar [data-view]').forEach(b => b.onclick = () => {
     const v = b.dataset.view;
-    $$('.tabbar button').forEach(x => x.classList.toggle('on', x === b));
+    $$('.tabbar [data-view]').forEach(x => x.classList.toggle('on', x === b));
+    mais.classList.toggle('on', menu.contains(b)); abrirMais(false);
     $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
     if (v === 'inbox') setTimeout(() => $('#capText').focus(), 50);
     if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }

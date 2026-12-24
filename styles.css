@@ -456,7 +456,6 @@ input[type=date], input[type=time] { color-scheme: light; }
 .prow .rk { flex: none; border: 2px solid var(--ink); background: #fff; font: 900 .65rem Inter; padding: 3px 6px; color: var(--ink); }
 
 /* ---------- v2.8: objetivos ---------- */
-.tabbar button:not(.add) { font-size: .56rem; letter-spacing: 0; padding: 14px 2px; }
 .objs { background: var(--ink); color: #fff; padding: 8px; margin-bottom: 8px; filter: none; box-shadow: 4px 4px 0 var(--sky); }
 .objs-hd { display: flex; align-items: center; margin-bottom: 7px; }
 .objs-hd b { font: 900 .74rem Inter; letter-spacing: 2px; color: var(--a); }
@@ -499,7 +498,6 @@ input[type=date], input[type=time] { color-scheme: light; }
 .objs-g.g5 div:nth-child(n+4) { grid-column: span 3; }
 
 /* ---------- v2.12: estudo ---------- */
-.tabbar button:not(.add) { font-size: .53rem; letter-spacing: -.1px; padding: 14px 1px; }
 .est-head { background: linear-gradient(135deg, var(--b), var(--sky)); }
 .est-tema { background: #dff8f4; padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--b); }
 .est-tema > img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
@@ -529,3 +527,17 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-p { list-style: none; margin: 6px 0 0; padding: 0; }
 .est-p li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 6px 0; border-top: 1.5px solid rgba(20,17,15,.2); font: 600 .82rem/1.35 Inter; }
 .est-p b { overflow-wrap: anywhere; }
+
+/* ---------- v2.13: barra de baixo com 4 desenhos grandes (nome na aba aberta) e o resto em MAIS ---------- */
+.tabbar { display: grid; grid-template-columns: 1fr 1.1fr 64px 1.45fr 1fr; justify-items: stretch; align-items: center; gap: 0; padding-left: 4px; padding-right: 4px; }
+.tabbar > button:not(.add) { min-width: 0; min-height: 60px; padding: 0; font-size: .8rem; letter-spacing: 0; opacity: .85; display: grid; justify-items: center; align-content: center; gap: 3px; }
+.tabbar svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+/* só o desenho; o nome aparece na aba aberta. Escondido só da vista: leitor de tela continua lendo. */
+.tabbar > button:not(.on):not([aria-expanded="true"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabbar > button.on { opacity: 1; }
+.tabbar .add { justify-self: center; }
+.mais { position: absolute; right: 8px; bottom: calc(100% + 8px); display: grid; min-width: 190px; background: #fff; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+.mais.hidden { display: none; }
+.mais button { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 18px; text-align: left; color: var(--ink); opacity: 1; font-size: .95rem; letter-spacing: 0; }
+.mais button + button { border-top: 2px solid var(--ink); }
+.mais button.on { background: var(--a); color: var(--ink); }
