@@ -1177,12 +1177,13 @@ function estQuestoes(c, s, hoje, plano) {
 const estPartes = t => t.replace(/\. (Edital: |Do edital, )/, '; $1').split(/;\s*/).map(x => { const m = x.match(/^(.*?)\s*\((\d+)\)$/); return m ? { t: m[1], n: +m[2] } : { t: x, n: 0 }; });
 const EST_AREA = { GO: 'Ginecologia e Obstetrícia', Infecto: 'Infectologia', Neuro: 'Neurologia', Cardio: 'Cardiologia', Endócrino: 'Endocrinologia', Pneumo: 'Pneumologia', Nefro: 'Nefrologia', 'Trauma e Orto': 'Trauma e Ortopedia' };
 const estArea = u => EST_AREA[u.a] || u.a;
-// Um quadro por tema. `p` no estudo.json separa à mão um bloco que junta temas: [título, nota].
-const estQuadros = u => u.p ? u.p.map(([t, nota]) => ({ t: maiuscula(t), nota }))
+// Tema grande: um quadro com `s`, a lista de subtemas [nome, vezes que caiu], do que mais cai pro que só está no edital. Sem `s`, um quadro por parte do título.
+const estQuadros = u => u.s ? [{ t: maiuscula(u.t), subs: u.s }]
   : estPartes(u.t).map(({ t, n }) => { const m = t.match(/^(?:Edital|só uma leitura rápida): (.*)$/i);
     return m ? { t: 'Do edital', nota: maiuscula(m[1]) } : { t: maiuscula(t), nota: n ? `Caiu ${n}x nas últimas 5 provas` : '' }; });
-const estTudo = u => estPartes(u.t).map(p => maiuscula(p.t)).join(' · ');
-const estTitulo = u => maiuscula(estPartes(u.t)[0].t.replace(/^Edital: /, ''));
+const estSubs = u => (u.s || []).map(x => x[0]).join(', ');
+const estTudo = u => u.s ? maiuscula(u.t) : estPartes(u.t).map(p => maiuscula(p.t)).join(' · ');
+const estTitulo = u => u.s ? maiuscula(u.t) : maiuscula(estPartes(u.t)[0].t.replace(/^Edital: /, ''));
 
 /** Tema feito também fecha o "Estudo SUSEME" do Hoje, pra não marcar duas vezes. */
 function estTema(u, feito) {
@@ -1219,14 +1220,14 @@ function renderEst() {
     return estQuadros(x).map((q, i, qs) => ({ ...q, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), conta: qs.length > 1 ? `TEMA ${i + 1} DE ${qs.length}` : '' })); });
   card.innerHTML = quadros.length
     ? `<div class="est-h"><small>${feitos.length ? '✓ ESTUDO FEITO' : `TEMA DE HOJE · ${esc(min)} MIN`}</small></div>
-      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map(q => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.conta ? `<span class="est-c">${q.conta}</span>` : ''}</section>`).join('')}</div>`
+      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map(q => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x]) => `<li${x ? ' class="cai"' : ''}><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : 'edital'}</b></li>`).join('')}</ul>` : ''}${q.conta ? `<span class="est-c">${q.conta}</span>` : ''}</section>`).join('')}</div>`
       + (quadros.length > 1 ? `<div class="est-dots">${quadros.map((q, i) => `<button type="button" aria-label="Ver ${esc(q.t)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : '')
     : `<img src="${CHAR.nara}" alt=""><div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(estTitulo(dia[prox[0]]))}</em>` : ''}</div>`;
   const bts = document.createElement('div');
   bts.className = 'est-b';
   const bt = (txt, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; bts.append(b); };
   const ehFolgaExtra = store.get('prio.estLog', []).some(x => x.id === EST + 'folga' && x.data === hoje);
-  if (u && !feitos.length) { bt('ESTUDEI O TEMA', () => estTema(u, true), 'ok'); bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); }); }
+  if (u && !feitos.length) { bt('ESTUDEI TUDO', () => estTema(u, true), 'ok'); bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); }); }
   if (feitos.length) {
     const ordem = store.get('prio.estLog', []).filter(x => x.data === hoje).map(x => x.id), pos = x => ordem.indexOf(`${EST}tema|${x.d}`);
     const ult = [...feitos].sort((a, b) => pos(a) - pos(b)).at(-1);
@@ -1250,7 +1251,7 @@ function renderEst() {
       itens.filter(x => x.a === ar).forEach(x => {
         const ok = s.tema[x.d] === hoje, b = document.createElement('button');
         b.type = 'button'; b.setAttribute('aria-pressed', ok); b.className = ok ? 'ok' : '';
-        b.innerHTML = `<i>${ok ? '✓' : ''}</i><span>${esc(estTudo(x))}</span>`;
+        b.innerHTML = `<i>${ok ? '✓' : ''}</i><span>${esc(estTudo(x))}${x.s ? `<small>${esc(estSubs(x))}</small>` : ''}</span>`;
         b.onclick = () => estTema(x, !ok);
         g.append(b);
       });
