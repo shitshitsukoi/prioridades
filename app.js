@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.12.0';
+const VERSION = '2.12.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1177,6 +1177,10 @@ function estQuestoes(c, s, hoje, plano) {
 const estPartes = t => t.replace(/\. (Edital: |Do edital, )/, '; $1').split(/;\s*/).map(x => { const m = x.match(/^(.*?)\s*\((\d+)\)$/); return m ? { t: m[1], n: +m[2] } : { t: x, n: 0 }; });
 const EST_AREA = { GO: 'Ginecologia e Obstetrícia', Infecto: 'Infectologia', Neuro: 'Neurologia', Cardio: 'Cardiologia', Endócrino: 'Endocrinologia', Pneumo: 'Pneumologia', Nefro: 'Nefrologia', 'Trauma e Orto': 'Trauma e Ortopedia' };
 const estArea = u => EST_AREA[u.a] || u.a;
+// Um quadro por tema. `p` no estudo.json separa à mão um bloco que junta temas: [título, nota].
+const estQuadros = u => u.p ? u.p.map(([t, nota]) => ({ t: maiuscula(t), nota }))
+  : estPartes(u.t).map(({ t, n }) => { const m = t.match(/^(?:Edital|só uma leitura rápida): (.*)$/i);
+    return m ? { t: 'Do edital', nota: maiuscula(m[1]) } : { t: maiuscula(t), nota: n ? `Caiu ${n}x nas últimas 5 provas` : '' }; });
 const estTudo = u => estPartes(u.t).map(p => maiuscula(p.t)).join(' · ');
 const estTitulo = u => maiuscula(estPartes(u.t)[0].t.replace(/^Edital: /, ''));
 
@@ -1193,6 +1197,7 @@ function estTema(u, feito) {
   enqueue({ type: feito ? 'done' : 'undo', id: m.id, data: hoje, tarefa: m.tarefa, prioridade: m.prioridade });
 }
 
+let estQuadro = 0;
 function renderEst() {
   const box = $('#estBox'); if (!box) return;
   const c = estCron(), hoje = todayIso();
@@ -1210,12 +1215,13 @@ function renderEst() {
   const card = document.createElement('article');
   const mostra = feitos.length ? feitos : u ? [u] : [];
   card.className = 'k est-tema' + (feitos.length ? ' ok' : '');
-  const linhas = x => estPartes(x.t).map(p => `<li>${esc(maiuscula(p.t))}${p.n ? ` <b>caiu ${p.n}x</b>` : ''}</li>`).join('');
-  const conta = x => { const n = estPartes(x.t).length; return n > 1 ? ` · ${n} blocos, todos pra hoje` : ''; };
-  card.innerHTML = `<img src="${CHAR.nara}" alt="">` + (mostra.length
-    ? mostra.map(x => { const ar = c.dias.filter(y => y.a === x.a);
-      return `<div class="est-t"><small>${feitos.length ? '✓ ESTUDO FEITO' : `ESTUDO DE HOJE · ${esc(min)} MIN`}</small><h3>${esc(estArea(x))}</h3><em>${ar.length > 1 ? `Dia ${ar.indexOf(x) + 1} de ${ar.length}` : 'Dia único'}${feitos.length ? '' : conta(x)}</em><ul>${linhas(x)}</ul>${!feitos.length && /\(\d+\)/.test(x.t) ? '<p class="est-n">Caiu = vezes nas últimas 5 provas.</p>' : ''}</div>`; }).join('')
-    : `<div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(estTitulo(dia[prox[0]]))}</em>` : ''}</div>`);
+  const quadros = mostra.flatMap(x => { const ar = c.dias.filter(y => y.a === x.a);
+    return estQuadros(x).map((q, i, qs) => ({ ...q, topo: estArea(x) + (ar.length > 1 ? ` · dia ${ar.indexOf(x) + 1} de ${ar.length}` : ''), conta: qs.length > 1 ? `TEMA ${i + 1} DE ${qs.length}` : 'TEMA ÚNICO' })); });
+  card.innerHTML = quadros.length
+    ? `<div class="est-h"><small>${feitos.length ? '✓ ESTUDO FEITO' : `ESTUDO DE HOJE · ${esc(min)} MIN`}</small></div>
+      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map(q => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}<span class="est-c">${q.conta}</span></section>`).join('')}</div>`
+      + (quadros.length > 1 ? `<div class="est-dots">${quadros.map((q, i) => `<button type="button" aria-label="Ver ${esc(q.t)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : '')
+    : `<img src="${CHAR.nara}" alt=""><div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(estTitulo(dia[prox[0]]))}</em>` : ''}</div>`;
   const bts = document.createElement('div');
   bts.className = 'est-b';
   const bt = (txt, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; bts.append(b); };
@@ -1226,6 +1232,13 @@ function renderEst() {
   else if (!feitos.length && !u && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]], true));
   if (bts.children.length) card.append(bts);
   box.append(card);
+  const gal = $('.est-g', card), dots = $$('.est-dots button', card);
+  if (dots.length) {
+    const ir = (i, behavior) => gal.scrollTo({ left: i * gal.clientWidth, behavior });
+    gal.onscroll = () => { const i = Math.round(gal.scrollLeft / (gal.clientWidth || 1)); estQuadro = i; dots.forEach((d, n) => d.classList.toggle('on', n === i)); };
+    dots.forEach((d, i) => { d.onclick = () => ir(i, 'smooth'); });
+    if (estQuadro && estQuadro < dots.length) ir(estQuadro, 'instant'); // redesenhar a aba não volta pro 1º tema
+  }
 
   // 2. Anki e 3. questões
   const linha = (nome, meta, ok, fn, cor) => {

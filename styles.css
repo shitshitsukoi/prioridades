@@ -504,12 +504,20 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-tema { background: #dff8f4; padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--b); }
 .est-tema > img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
 .est-tema.ok { background: #dff6e8; }
-.est-t + .est-t { margin-top: 10px; }
 .est-t small { font: 800 .66rem "JetBrains Mono", monospace; letter-spacing: 1px; }
 .est-t h3 { margin: 3px 0; font: 900 1.45rem/1.08 "Inter Display", Inter; letter-spacing: -.5px; overflow-wrap: break-word; }
 .est-t em { font: 700 .78rem Inter; }
-.est-t ul { margin: 8px 0 0; padding-left: 18px; font: 600 .86rem/1.4 Inter; }
-.est-n { margin: 6px 0 0; font: 600 .74rem Inter; opacity: .7; }
+.est-h small { font: 800 .66rem "JetBrains Mono", monospace; letter-spacing: 1px; }
+.est-g { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-top: 6px; }
+.est-g::-webkit-scrollbar { display: none; }
+.est-g .est-t { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.est-g img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
+.est-t p { margin: 6px 0 0; font: 600 .86rem/1.4 Inter; }
+.est-c { display: inline-block; margin-top: 8px; padding: 3px 7px; background: var(--ink); color: var(--a); font: 800 .66rem "JetBrains Mono", monospace; letter-spacing: 1px; }
+.est-dots { clear: both; display: flex; justify-content: center; gap: 2px; padding-top: 6px; }
+.est-dots button { width: 32px; height: 32px; padding: 9px; border: 0; background: none; }
+.est-dots button::before { content: ""; display: block; width: 14px; height: 14px; border: 2.5px solid var(--ink); background: #fff; }
+.est-dots button.on::before { background: var(--a); }
 .est-b { clear: both; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .est-b button { flex: 1 1 auto; min-height: 46px; border: 2.5px solid var(--ink); background: #fff; font: 900 .76rem Inter; padding: 6px 10px; }
 .est-b button.ok { flex-grow: 3; background: var(--a); box-shadow: 3px 3px 0 var(--ink); font-size: .92rem; }
