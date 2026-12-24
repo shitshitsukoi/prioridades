@@ -509,6 +509,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-t h3 { margin: 3px 0; font: 900 1.45rem/1.08 "Inter Display", Inter; letter-spacing: -.5px; overflow-wrap: break-word; }
 .est-t em { font: 700 .78rem Inter; }
 .est-t ul { margin: 8px 0 0; padding-left: 18px; font: 600 .86rem/1.4 Inter; }
+.est-n { margin: 6px 0 0; font: 600 .74rem Inter; opacity: .7; }
 .est-b { clear: both; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .est-b button { flex: 1 1 auto; min-height: 46px; border: 2.5px solid var(--ink); background: #fff; font: 900 .76rem Inter; padding: 6px 10px; }
 .est-b button.ok { flex-grow: 3; background: var(--a); box-shadow: 3px 3px 0 var(--ink); font-size: .92rem; }
