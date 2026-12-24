@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.15.0';
+const VERSION = '2.15.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -972,8 +972,12 @@ function objFaixaEl() {
   const noite = h => h >= '18:00' && (agora >= h || agora < '05:00');
   const sono = os.find(o => o.id === 'R-sono' && o.horario), acorda = sono && horaAcordar(sono);
   const cel = sono ? [['ACORDAR', fmtH(acorda), false]] : [];
+  // telas e WhatsApp no mesmo horário dividem um quadro; se um dos dois mudar, voltam a ser dois (só na faixa: metas e histórico são separados)
+  const hora = id => os.find(o => o.id === id)?.horario;
+  const juntos = !!hora('R-telas') && hora('R-telas') === hora('R-whats');
   os.forEach(o => {
-    const pre = { 'R-sono': 'DEITAR', 'R-telas': 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ', 'R-leitura': 'LEITURA', [OBJ_CEL]: 'CELULAR: MÍNIMO ATÉ' }[o.id] || o.tarefa;
+    if (juntos && o.id === 'R-whats') return;
+    const pre = { 'R-sono': 'DEITAR', 'R-telas': juntos ? 'TELAS E WHATSAPP ATÉ' : 'TELAS ATÉ', 'R-whats': 'WHATSAPP ATÉ', 'R-leitura': 'LEITURA', [OBJ_CEL]: 'CELULAR: MÍNIMO ATÉ' }[o.id] || o.tarefa;
     const fim = leituraFim(o);
     const on = !o.horario ? false : o.id === OBJ_CEL ? agora >= (acorda || '05:00') && agora < o.horario
       : fim > o.horario ? agora >= o.horario && agora < fim : noite(o.horario);
