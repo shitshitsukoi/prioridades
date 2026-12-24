@@ -1,0 +1,154 @@
+{
+  "nome": "SUSEME",
+  "inicio": "2026-12-24",
+  "prova": "2027-02-15",
+  "provaOficial": false,
+  "sus": "2027-01-25",
+  "tetoQuestoes": 40,
+  "baseEstudada": "2026-12-22",
+  "folgas": ["2026-12-25", "2027-01-01", "2027-01-10", "2027-01-20", "2027-01-31", "2027-02-07", "2027-02-14"],
+  "previos": [
+    {"i": "890b60af88", "n": "Síndromes Hipertensivas da Gestação", "s": "hipertensão na gestação", "w": 6, "b": 745},
+    {"i": "1d43fa7e2a", "n": "Cervicites", "s": "cervicite", "w": 1, "b": 78},
+    {"i": "d956b2aff9", "n": "Vulvovaginites", "s": "vulvovaginite", "w": 1, "b": 428}
+  ],
+  "dias": [
+    {"d": "2026-12-24", "a": "GO", "t": "hemorragias (10); idade gestacional, crescimento e vitalidade (4)", "w": 14, "e": [
+      {"i": "33024d02a9", "n": "Sangramento primeira metade", "s": "hemorragias", "w": 10, "b": 598},
+      {"i": "ee912d8c14", "n": "Sangramento segunda metade da gestação", "s": "hemorragias", "w": 10, "b": 398},
+      {"i": "a22a53fff3", "n": "Hemorragias pós parto (HPP) e rotura uterina", "s": "hemorragias", "w": 10, "b": 271},
+      {"i": "0a7a3084a2", "n": "Diagnóstico e datação da gestação", "s": "idade gestacional", "w": 4, "b": 186},
+      {"i": "d25c27b3b1", "n": "Restrição de crescimento fetal (RCF)", "s": "crescimento fetal", "w": 4, "b": 132},
+      {"i": "d9ef23eb16", "n": "Avaliação da vitalidade fetal", "s": "vitalidade fetal", "w": 4, "b": 303}]},
+    {"d": "2026-12-26", "a": "GO", "t": "pré-natal e diabetes gestacional (4); estreptococo B e prematuridade (3); doença hemolítica (3)", "w": 10, "e": [
+      {"i": "e508798615", "n": "Assistência pré-natal", "s": "pré-natal", "w": 4, "b": 654},
+      {"i": "a0bb8d1a24", "n": "Diabetes na gestação (DMG)", "s": "diabetes gestacional", "w": 4, "b": 441},
+      {"i": "7e284b0845", "n": "Trabalho de parto prematuro (TPP)", "s": "estreptococo B e prematuridade", "w": 3, "b": 253},
+      {"i": "c59be54065", "n": "Doença hemolítica perinatal ( DHPN)", "s": "doença hemolítica", "w": 3, "b": 136}]},
+    {"d": "2026-12-27", "a": "GO", "t": "TEP na gestação e lactação (2); lesão de colo na gestação (1). Edital: emergências do parto, infecções na gestação", "w": 3, "e": [
+      {"i": "7941de02eb", "n": "Trombose na gestação", "s": "TEP na gestação", "w": 2, "b": 18},
+      {"i": "bda46c7070", "n": "Amamentação/ Aleitamento Materno", "s": "lactação", "w": 2, "b": 534},
+      {"i": "d011b3c2f3", "n": "Rastreamento do câncer de colo do útero", "s": "lesão de colo na gestação", "w": 1, "b": 700, "ap": 1},
+      {"i": "c4b2f55971", "n": "Distocia – funcional, de objeto, de trajeto", "s": "emergências do parto", "w": 0, "b": 67, "ap": 1},
+      {"i": "85e59b20cb", "n": "Doenças infecciosas na gestação – HIV, sífilis, hepatites, herpes", "s": "infecções na gestação", "w": 0, "b": 417}]},
+    {"d": "2026-12-28", "a": "Infecto", "t": "meningites e liquor (6)", "w": 6, "e": [
+      {"i": "e632bea9f0", "n": "Infecções do Sistema Nervoso Central", "s": "meningites e liquor, encefalites", "w": 6, "b": 449}]},
+    {"d": "2026-12-29", "a": "Infecto", "t": "dengue (5); leptospirose (1)", "w": 6, "e": [
+      {"i": "2ed379cf40", "n": "Arboviroses", "s": "dengue", "w": 5, "b": 360},
+      {"i": "7aec50cfc2", "n": "Síndromes febris", "s": "leptospirose", "w": 1, "b": 240, "ap": 1}]},
+    {"d": "2026-12-30", "a": "Infecto", "t": "HIV (3); mpox (3)", "w": 6, "e": [
+      {"i": "9a1692b2ae", "n": "HIV/Aids", "s": "HIV", "w": 3, "b": 416},
+      {"i": "43411fd522", "n": "Outras doenças infecciosas", "s": "mpox", "w": 3, "b": 86, "ap": 1}]},
+    {"d": "2026-12-31", "a": "Infecto", "t": "sepse e choque séptico (3); COVID-19 (3); endocardite (2)", "w": 8, "e": [
+      {"i": "65bbde61a6", "n": "Sepse", "s": "sepse e choque séptico", "w": 3, "b": 224},
+      {"i": "f4f0278fe7", "n": "COVID 19", "s": "COVID-19", "w": 3, "b": 294},
+      {"i": "6cc8e99ca0", "n": "Infecções bacterianas", "s": "endocardite", "w": 2, "b": 354, "ap": 1}]},
+    {"d": "2027-01-02", "a": "Infecto", "t": "giardíase (1); impetigo (1). Edital: antibióticos, tuberculose pulmonar, encefalites", "w": 2, "e": [
+      {"i": "6dfc778981", "n": "Parasitoses", "s": "giardíase", "w": 1, "b": 190},
+      {"i": "d4e1140d3b", "n": "Dermatoses infecciosas", "s": "impetigo", "w": 1, "b": 207},
+      {"i": "1a8785a3c5", "n": "Microbiologia e Antimicrobianos", "s": "antibióticos", "w": 0, "b": 113},
+      {"i": "cf00dec1f3", "n": "Tuberculose (TB)", "s": "tuberculose", "w": 0, "b": 414}]},
+    {"d": "2027-01-03", "a": "Neuro", "t": "AVE isquêmico e AIT (6)", "w": 6, "e": [
+      {"i": "0ead98aa5d", "n": "Acidentes Vasculares Cerebrais (AVC)", "s": "AVE (isquêmico, hemorrágico, HSA e síndromes vasculares)", "w": 6, "b": 350}]},
+    {"d": "2027-01-04", "a": "Neuro", "t": "AVE hemorrágico (4); síndromes vasculares (2); HSA (1)", "w": 7, "e": []},
+    {"d": "2027-01-05", "a": "Neuro", "t": "cefaleias (4); estado de mal (1); morte encefálica (1). Edital: hipertensão intracraniana", "w": 6, "e": [
+      {"i": "d63b603e26", "n": "Cefaleias", "s": "cefaleias", "w": 4, "b": 234},
+      {"i": "1d07f975f2", "n": "Epilepsias", "s": "estado de mal", "w": 1, "b": 196},
+      {"i": "4c5180877d", "n": "Coma e Alterações da Consciência", "s": "morte encefálica", "w": 1, "b": 303, "ap": 1}]},
+    {"d": "2027-01-06", "a": "Cardio", "t": "fibrilação atrial (5); marca-passo (1)", "w": 6, "e": [
+      {"i": "aab63b46d3", "n": "Arritmias Cardíacas", "s": "fibrilação atrial e marca-passo", "w": 5, "b": 663}]},
+    {"d": "2027-01-07", "a": "Cardio", "t": "IAM (4)", "w": 4, "e": [
+      {"i": "594daeae46", "n": "Aterosclerose e Doença Arterial Coronariana", "s": "IAM", "w": 4, "b": 840}]},
+    {"d": "2027-01-08", "a": "Cardio", "t": "insuficiência cardíaca (3); estenose aórtica (1); miocardite (1)", "w": 5, "e": [
+      {"i": "0bce89fff1", "n": "Insuficiência Cardíaca", "s": "insuficiência cardíaca", "w": 3, "b": 472},
+      {"i": "e32b9861cb", "n": "Valvopatias", "s": "estenose aórtica", "w": 1, "b": 202},
+      {"i": "aa43ce4f93", "n": "Cardiomiopatias", "s": "miocardite", "w": 1, "b": 129, "ap": 1}]},
+    {"d": "2027-01-09", "a": "Cardio", "t": "emergência hipertensiva (1); aneurisma de aorta (1). Edital: reanimação cardiopulmonar, choque cardiogênico", "w": 2, "e": [
+      {"i": "ded0b2c398", "n": "Hipertensão Arterial Sistêmica (HAS)", "s": "emergência hipertensiva", "w": 1, "b": 694},
+      {"i": "7f28c73337", "n": "Aneurismas Arteriais", "s": "aneurisma de aorta", "w": 1, "b": 134},
+      {"i": "0d4ad57080", "n": "Choque", "s": "choque cardiogênico", "w": 0, "b": 119}]},
+    {"d": "2027-01-11", "a": "Gastro e abdome agudo", "t": "apendicite (4); colecistite (1)", "w": 5, "e": [
+      {"i": "33c5169504", "n": "Abdome Agudo Inflamatório", "s": "apendicite", "w": 4, "b": 1108},
+      {"i": "6652b2fe16", "n": "Colelitíase", "s": "colecistite", "w": 1, "b": 122, "ap": 1}]},
+    {"d": "2027-01-12", "a": "Gastro e abdome agudo", "t": "pancreatite aguda (3); hemorragia digestiva alta (1); gastrinoma (1)", "w": 5, "e": [
+      {"i": "6144cc9637", "n": "Pâncreas", "s": "pancreatite aguda", "w": 3, "b": 485},
+      {"i": "bfa1ba9b8b", "n": "Hemorragia Digestiva (HD)", "s": "hemorragia digestiva alta e baixa", "w": 1, "b": 477},
+      {"i": "2b4713f5b9", "n": "Estômago", "s": "gastrinoma", "w": 1, "b": 286, "ap": 1}]},
+    {"d": "2027-01-13", "a": "Gastro e abdome agudo", "t": "encefalopatia hepática (1). Edital: hemorragia digestiva baixa, insuficiência hepática fulminante, síndrome hepatorrenal, colangite, síndrome compartimental", "w": 1, "e": [
+      {"i": "abdac5f6c7", "n": "Complicações da Insuficiência Hepática", "s": "encefalopatia hepática e síndrome hepatorrenal", "w": 1, "b": 309},
+      {"i": "6338bf7f6d", "n": "Hepatite Fulminante (Insuficiência Hepática Aguda)", "s": "insuficiência hepática fulminante", "w": 0, "b": 30},
+      {"i": "929ae18469", "n": "Coledocolitíase", "s": "colangite", "w": 0, "b": 155, "ap": 1},
+      {"i": "6464dbbcf1", "n": "Síndrome Compartimental Abdominal", "s": "síndrome compartimental", "w": 0, "b": 53}]},
+    {"d": "2027-01-14", "a": "Endócrino", "t": "diabetes e estado hiperosmolar (4); tireoide (3); feocromocitoma (1)", "w": 8, "e": [
+      {"i": "3f1b8901f9", "n": "Diabetes", "s": "diabetes, estado hiperosmolar e cetoacidose", "w": 4, "b": 1095},
+      {"i": "391cfe59db", "n": "Tireoide", "s": "tireoide e coma mixedematoso", "w": 3, "b": 609},
+      {"i": "c5f013f67f", "n": "Adrenal", "s": "feocromocitoma e insuficiência adrenal", "w": 1, "b": 190}]},
+    {"d": "2027-01-15", "a": "Endócrino", "t": "Edital: cetoacidose, ácido-básico, potássio e eletrólitos, insuficiência adrenal, crise tireotóxica, coma mixedematoso, nutrição", "w": 0, "e": [
+      {"i": "f37d3bf363", "n": "Distúrbios do equilíbrio acidobásico (DHE)", "s": "ácido-básico", "w": 0, "b": 216},
+      {"i": "093202b4a4", "n": "Distúrbios do potássio", "s": "potássio e eletrólitos", "w": 0, "b": 196},
+      {"i": "a7052d564a", "n": "Tireotoxicose", "s": "crise tireotóxica", "w": 0, "b": 35},
+      {"i": "6f88dea047", "n": "Suporte Nutricional Enteral", "s": "nutrição", "w": 0, "b": 37, "ap": 1}]},
+    {"d": "2027-01-16", "a": "Pneumo", "t": "TVP e TEP (5); asma (1); fibrose pulmonar (1)", "w": 7, "e": [
+      {"i": "ad75705b8c", "n": "Tromboembolismo Pulmonar (TEP)", "s": "TEP", "w": 5, "b": 247},
+      {"i": "c44be3dad7", "n": "Trombose Venosa Profunda (TVP)", "s": "TVP", "w": 5, "b": 199},
+      {"i": "ed98ca9b15", "n": "Asma", "s": "asma", "w": 1, "b": 278},
+      {"i": "84705e9744", "n": "Pneumopatias Intersticiais, Hipertensão Pulmonar, Bronquiectasias e Pneumotórax Espontâneo", "s": "fibrose pulmonar", "w": 1, "b": 204}]},
+    {"d": "2027-01-17", "a": "Pneumo", "t": "Edital: insuficiência respiratória e ventilação mecânica, pneumonias, DPOC", "w": 0, "e": [
+      {"i": "c300c3ddf1", "n": "Pneumologia Intensiva", "s": "insuficiência respiratória e ventilação mecânica", "w": 0, "b": 322},
+      {"i": "86267a0ebc", "n": "Pneumonia", "s": "pneumonias", "w": 0, "b": 248},
+      {"i": "7597981a2e", "n": "Doença Pulmonar Obstrutiva Crônica (DPOC)", "s": "DPOC", "w": 0, "b": 277}]},
+    {"d": "2027-01-18", "a": "Nefro", "t": "lesão renal aguda pré-renal (2); síndrome nefrótica (1); síndrome hemolítico-urêmica (1); hiponatremia (1); cálculo renal (1); necrose de papila (1)", "w": 7, "e": [
+      {"i": "7abd38b62c", "n": "Lesão renal aguda (LRA)", "s": "lesão renal aguda, diálise e rabdomiólise", "w": 2, "b": 246},
+      {"i": "bd26aa2056", "n": "Glomerulopatias", "s": "síndrome nefrótica e glomerulonefrites", "w": 1, "b": 473},
+      {"i": "838ee151bd", "n": "Hiponatremia", "s": "hiponatremia", "w": 1, "b": 118},
+      {"i": "82fc622fb9", "n": "Nefrolitíase", "s": "cálculo renal", "w": 1, "b": 207},
+      {"i": "e975e64072", "n": "Túbulo-Interstício", "s": "necrose de papila", "w": 1, "b": 73, "ap": 1}]},
+    {"d": "2027-01-19", "a": "Nefro", "t": "Edital: métodos dialíticos, rabdomiólise, infecção urinária, glomerulonefrites", "w": 0, "e": [
+      {"i": "f32f42f490", "n": "Infecção do trato urinário (ITU)", "s": "infecção urinária", "w": 0, "b": 209}]},
+    {"d": "2027-01-21", "a": "Pediatria", "t": "marcos do desenvolvimento (2); diarreia (1); coqueluche (1); dores de crescimento (1); atresia de esôfago (1); refluxo vesicoureteral (1)", "w": 7, "e": [
+      {"i": "2aad309625", "n": "DNPM (Desenvolvimento Neuro-Psico-Motor)", "s": "marcos do desenvolvimento", "w": 2, "b": 303},
+      {"i": "2e90732f8f", "n": "Diarreia Aguda", "s": "diarreia", "w": 1, "b": 359},
+      {"i": "16f51be6a8", "n": "Coqueluche", "s": "coqueluche", "w": 1, "b": 73},
+      {"i": "427176598f", "n": "Atresia do Esôfago e Fístula Traqueoesofágica", "s": "atresia de esôfago", "w": 1, "b": 37},
+      {"i": "998dab7988", "n": "Afecções do Trato Geniturinário", "s": "refluxo vesicoureteral", "w": 1, "b": 194, "ap": 1}]},
+    {"d": "2027-01-22", "a": "Pediatria", "t": "Edital: vacinação e a versão pediátrica dos temas clínicos já vistos", "w": 0, "e": [
+      {"i": "893b822f83", "n": "Imunizações/Vacinação", "s": "vacinação", "w": 0, "b": 945}]},
+    {"d": "2027-01-23", "a": "Trauma e Orto", "t": "TCE e via aérea, ABCDE, trauma torácico, afogamento, fraturas pediátricas (1 cada). Edital: intoxicação exógena, emergências ortopédicas do adulto", "w": 5, "e": [
+      {"i": "2bb2566ecb", "n": "Avaliação Inicial: Vias aéreas, Ventilação e Choque", "s": "via aérea, ABCDE e trauma torácico", "w": 1, "b": 1174},
+      {"i": "b22e6b9aa5", "n": "Traumatismo Cranioencefálico", "s": "TCE", "w": 1, "b": 243},
+      {"i": "2321728168", "n": "Trauma Ortopédico: Fraturas e Luxações", "s": "fraturas pediátricas", "w": 1, "b": 75, "ap": 1},
+      {"i": "4d5b3b1b2f", "n": "Intoxicações Exógenas", "s": "intoxicação exógena", "w": 0, "b": 320},
+      {"i": "cb047f152d", "n": "Trauma Ortopédico: Fratura exposta", "s": "emergências ortopédicas", "w": 0, "b": 40, "ap": 1}]},
+    {"d": "2027-01-24", "a": "Hemato, Reumato, Dermato e Onco", "t": "anemia megaloblástica (1); lúpus (1); queimadura (1). Do edital, só uma leitura rápida: coagulação, terapia infusional, púrpura fulminante, urticárias, eritrodermia, psoríase, lise tumoral, veia cava superior, hipercalcemia", "w": 3, "e": [
+      {"i": "e51de967f3", "n": "Anemias macrocíticas", "s": "anemia megaloblástica", "w": 1, "b": 132},
+      {"i": "155d897581", "n": "Doenças autoimunes do tecido conjuntivo", "s": "lúpus", "w": 1, "b": 321},
+      {"i": "d1616d69fc", "n": "Atendimento Inicial às Vítimas de Queimadura", "s": "queimadura", "w": 1, "b": 231},
+      {"i": "48bdea07d2", "n": "Hemostasia", "s": "coagulação", "w": 0, "b": 271},
+      {"i": "126671f71e", "n": "Dermatoses papuloescamosas", "s": "psoríase", "w": 0, "b": 41, "ap": 1}]},
+    {"d": "2027-01-25", "a": "SUS", "t": "Lei 8.080, princípios e diretrizes, art. 7º (6)", "w": 6, "e": [
+      {"i": "7346c7e6eb", "n": "Princípios e Diretrizes do Sistema Único de Saúde (SUS)", "s": "Lei 8.080, art. 7º", "w": 6, "b": 872}]},
+    {"d": "2027-01-26", "a": "SUS", "t": "Lei 8.080, arts. 2º a 6º (5); arts. 9º e 10 (3)", "w": 8, "e": [
+      {"i": "161020f030", "n": "Principais marcos legais do SUS", "s": "Leis 8.080 e 8.142 e Constituição", "w": 10, "b": 530}]},
+    {"d": "2027-01-27", "a": "SUS", "t": "Lei 8.080, art. 18 (2); arts. 32 a 36 (2); art. 28 (1); telessaúde (1)", "w": 6, "e": [
+      {"i": "d0d8bdeb69", "n": "Financiamento em Saúde", "s": "Lei 8.080, arts. 32 a 36", "w": 2, "b": 339}]},
+    {"d": "2027-01-28", "a": "SUS", "t": "Lei 8.142 inteira (10)", "w": 10, "e": []},
+    {"d": "2027-01-29", "a": "SUS", "t": "Constituição, arts. 194 e 196 a 200 (10)", "w": 10, "e": [
+      {"i": "c9e306035e", "n": "História do Sistema Único de Saúde (SUS)", "s": "Constituição, origem do SUS", "w": 10, "b": 139, "ap": 1}]},
+    {"d": "2027-01-30", "a": "SUS", "t": "só questões das duas leis e da Constituição", "w": 1, "e": []},
+    {"d": "2027-02-01", "a": "SUS", "t": "Edital: Lei 8.080, arts. 15 a 17, 24 a 26 e 35", "w": 0, "e": [
+      {"i": "6bf1626658", "n": "Processos de Descentralização e Regionalização do SUS", "s": "Lei 8.080, arts. 15 a 18", "w": 2, "b": 309, "ap": 1}]},
+    {"d": "2027-02-02", "a": "SUS", "t": "Edital: Lei 8.080, arts. 19-A a 19-U", "w": 0, "e": []},
+    {"d": "2027-02-03", "a": "SUS", "t": "PNAB (2); PNHOSP (2); Humanização (1)", "w": 5, "e": [
+      {"i": "8ab40147d7", "n": "Atenção Primária à Saúde (APS) no Brasil", "s": "PNAB", "w": 2, "b": 713},
+      {"i": "6d1677ddfe", "n": "Políticas de Saúde do Sistema Único de Saúde", "s": "PNHOSP e Humanização", "w": 2, "b": 329, "ap": 1}]},
+    {"d": "2027-02-04", "a": "SUS", "t": "Plano Nacional de Saúde 2024–2027 (4)", "w": 4, "e": []},
+    {"d": "2027-02-05", "a": "SUS", "t": "revisão de SUS com questões", "w": 1, "e": []},
+    {"d": "2027-02-06", "a": "Revisão final", "t": "prova de 2025 cronometrada e correção", "w": 4, "e": []},
+    {"d": "2027-02-08", "a": "Revisão final", "t": "GO: hemorragias, hipertensão na gestação e o que você mais errou", "w": 3, "e": []},
+    {"d": "2027-02-09", "a": "Revisão final", "t": "GO, edital: emergências do parto e infecções na gestação", "w": 0.5, "e": []},
+    {"d": "2027-02-10", "a": "Revisão final", "t": "Infecto: meningites, dengue, HIV, sepse", "w": 2, "e": []},
+    {"d": "2027-02-11", "a": "Revisão final", "t": "Neuro e Cardio: AVE, cefaleias, fibrilação atrial, IAM", "w": 2, "e": []},
+    {"d": "2027-02-12", "a": "Revisão final", "t": "prova de 2026 cronometrada e correção", "w": 5, "e": []},
+    {"d": "2027-02-13", "a": "Revisão final", "t": "erros das duas provas; art. 7º, conselhos e conferências, art. 200", "w": 3, "e": []}
+  ]
+}

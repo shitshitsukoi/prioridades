@@ -4,13 +4,14 @@ App pessoal (PWA) que mostra as prioridades do dia. Os dados ficam numa planilha
 
 ## Estrutura
 - `index.html`, `styles.css`, `app.js`: o app (sem build, JavaScript puro)
+- `estudo.json`: cronograma da aba ESTUDO (temas por dia, folgas, data da prova). Editar aqui muda o que a aba mostra; o campo `d` identifica o tema no Log, então não reaproveite nem troque Cópia de segurança legível: aba "Cronograma SUSEME" da planilha (o app não lê essa aba; ao mudar um, mude o outro).
 - `sw.js`: service worker (offline)
 - `apps-script/Code.gs`: API que roda dentro da planilha
 
 ## Planilha (schema v1)
 - **Tarefas**: ID, Tarefa, Prioridade (P1–P5), Classe (hoje/backlog), Status (aberta/feita/cancelada), Criada em, Prazo, Adiamentos, Local/rota, Notas, Prioridade manual, Horário, Esforço (min), Atualizada em, Concluída em, Origem
 - **Plano do dia**: Data, Ordem, ID da tarefa, Tarefa, Prioridade, Classe, Início, Fim, Esforço (min), Tipo (rotina/tarefa/agenda), Status, Notas, Gerado em, Gerado por. O agente das 6h grava aqui; se não houver linhas para hoje, o app monta um plano provisório pelas regras.
-- **Log**: cada feito/desfeito/adiado. O histórico dos objetivos também fica aqui, com ID `R-ck|<rotina>|<meta>|<valor>`: `meta` (passou a valer), `folga`/`limite`/`nao` (resposta da semana, Data = domingo) ou `conquistado`
+- **Log**: cada feito/desfeito/adiado. O histórico dos objetivos também fica aqui, com ID `R-ck|<rotina>|<meta>|<valor>`: `meta` (passou a valer), `folga`/`limite`/`nao` (resposta da semana, Data = domingo) ou `conquistado`. A aba ESTUDO grava com ID `R-est|tema|<d>`, `R-est|anki`, `R-est|q|<tema>|<nº>` e `R-est|folga`: não dá XP e não entra na História
 - **Rotina**: inegociáveis diários (P1) e hábitos (P3). `R-sono`, `R-telas`, `R-whats`, `R-leitura` e `R-obj-*` são **objetivos**: o app mostra em destaque, sem marcar, e na aba OBJETIVOS. O horário do sono é definido pelo projeto Rotina, que edita a linha `R-sono`: Horário = deitar (`22:45`) e Tarefa = `Sono: deitar às 22h45 (acordar 6h45)`, as duas células juntas
 - **Config**: token, fuso, fim da SUSEME, hora do plano
 

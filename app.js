@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.11.0';
+const VERSION = '2.12.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -110,7 +110,7 @@ async function sync({ quiet = true } = {}) {
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
     renderToday();
-    renderPend(); renderHist(); renderObj();
+    renderPend(); renderHist(); renderObj(); renderEst();
     if (!quiet) toast('Sincronizado ✓');
   } catch (e) {
     if (!quiet) toast('Não deu pra sincronizar: ' + e.message);
@@ -531,15 +531,17 @@ async function restoreXp() {
   j.log.filter(l => l.data === hoje && /^R-agua-[12]$/.test(l.id)).forEach(l => { agua[+l.id.slice(-1) - 1] = l.acao === 'feito'; });
   const all = store.get('prio.agua', {}); all[hoje] = agua; store.set('prio.agua', all);
   renderPhoto(); renderHeader();
-  const days = {}, objLog = [];
+  const days = {}, objLog = [], estLog = [];
   for (const l of j.log) {
     if (!l.data || !l.id) continue;
+    if (l.id.startsWith(EST)) { estLogAplicar(estLog, l.id, l.data, l.acao === 'feito'); continue; } // estudo não dá XP
     if (l.id.startsWith(OBJ_CK)) { objLogAplicar(objLog, l.id, l.data, l.acao === 'feito'); continue; } // progresso de objetivo não dá XP
     const d = days[l.data] ||= { ids: {} };
     if (l.acao === 'feito') { if (l.id === 'R-rank-s') d.s = true; else d.ids[l.id] = xpPtsFor(l.id, l.prioridade); }
     if (l.acao === 'desfeito') { if (l.id === 'R-rank-s') d.s = false; else delete d.ids[l.id]; }
   }
   store.set('prio.objLog', objLog);
+  if (!(await queue.all()).length) store.set('prio.estLog', estLog); // marcou algo enquanto baixava: o celular está mais novo
   const local = xpDays();
   if (!Object.keys(days).length && Object.keys(local).length) return true;
   store.set('prio.xp', days);
@@ -1085,6 +1087,174 @@ function setupObj() {
   });
 }
 
+/* ---------- Estudo (cronograma da SUSEME) ----------
+ * Aba separada: não aparece no Hoje, não dá XP e não entra na História.
+ * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
+ *   R-est|tema|<data original do tema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga
+ * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
+ * sai do plano, começando pelo que menos cai. */
+const EST = 'R-est|';
+const EST_DOSE = [5, 3, 3, 3], EST_OFS = [0, 2, 6, 13], EST_GAP = [0, 2, 4, 7]; // questões por tema: no dia seguinte e nos dias 3, 7 e 14
+const estCron = () => store.get('prio.cron');
+async function loadCron() {
+  try { const r = await fetch('estudo.json'); if (r.ok) { store.set('prio.cron', await r.json()); renderEst(); } } catch (e) { console.warn(e); }
+}
+const addDias = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return isoDate(x); };
+const difDias = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+const diaSem = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+const maiuscula = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+
+function estLogAplicar(log, id, data, feito) {
+  const i = log.findIndex(x => x.id === id && x.data === data);
+  if (feito && i < 0) log.push({ id, data });
+  if (!feito && i >= 0) log.splice(i, 1);
+}
+function estMarcar(id, feito, nome, data = todayIso()) {
+  const log = store.get('prio.estLog', []);
+  estLogAplicar(log, id, data, feito);
+  store.set('prio.estLog', log);
+  if (feito) navigator.vibrate?.(18);
+  renderEst();
+  return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Estudo · ${nome} (fora da História)` });
+}
+/** Estado lido do histórico: temas feitos, questões por tema e folgas. */
+function estEstado(c) {
+  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas) };
+  [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
+    const [, tipo, ref, n] = id.split('|');
+    if (tipo === 'tema') s.tema[ref] = data;
+    if (tipo === 'q') (s.q[ref] ||= []).push({ data, n: +n, id });
+    if (tipo === 'anki') s.anki.add(data);
+    if (tipo === 'folga') s.folgas.add(data);
+  });
+  return s;
+}
+/** Distribui o que falta pelos dias livres de hoje até a prova. */
+function estPlano(c, s, hoje) {
+  const falta = c.dias.filter(u => !s.tema[u.d]);
+  const feitoHoje = c.dias.some(u => s.tema[u.d] === hoje);
+  const livres = [];
+  for (let d = hoje < c.inicio ? c.inicio : feitoHoje ? addDias(hoje, 1) : hoje; d < c.prova; d = addDias(d, 1)) if (!s.folgas.has(d)) livres.push(d);
+  const revisao = falta.filter(u => u.a === 'Revisão final'), sus = falta.filter(u => u.a === 'SUS');
+  const clinica = falta.filter(u => u.a !== 'SUS' && u.a !== 'Revisão final');
+  const fora = [], dia = {};
+  const cortar = (lista, n) => {
+    if (lista.length <= n) return lista;
+    const sai = [...lista].sort((a, b) => a.w - b.w || b.d.localeCompare(a.d)).slice(0, lista.length - Math.max(0, n));
+    fora.push(...sai);
+    return lista.filter(u => !sai.includes(u));
+  };
+  const nRev = Math.min(revisao.length, livres.length);
+  const corpo = livres.slice(0, livres.length - nRev), fim = livres.slice(livres.length - nRev);
+  const antes = corpo.filter(d => d < c.sus), depois = corpo.filter(d => d >= c.sus);
+  const cl = cortar(clinica, antes.length + Math.max(0, depois.length - sus.length)), su = cortar(sus, depois.length);
+  [...cl.slice(0, antes.length)].forEach((u, k) => { dia[antes[k]] = u; });
+  [...su, ...cl.slice(antes.length)].forEach((u, k) => { dia[depois[k]] = u; });
+  cortar(revisao, fim.length).forEach((u, k) => { dia[fim[k]] = u; });
+  return { dia, fora };
+}
+/** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
+function estQuestoes(c, s, hoje, plano) {
+  const temas = [...c.previos.map(t => ({ ...t, sd: c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] })))];
+  const feitas = [], pend = [];
+  let usado = 0;
+  temas.forEach((t, ord) => {
+    const log = s.q[t.i] || [], hj = log.find(l => l.data === hoje);
+    if (hj) { usado += hj.n; feitas.push({ t, ord, k: log.indexOf(hj), n: hj.n, id: hj.id, ok: true }); return; }
+    const k = log.length, resta = t.b - log.reduce((a, l) => a + l.n, 0);
+    if (!t.sd || k >= EST_DOSE.length || resta <= 0) return;
+    const vence = k ? [addDias(log[0].data, EST_OFS[k]), addDias(log.at(-1).data, EST_GAP[k])].sort()[1] : addDias(t.sd, 1);
+    if (vence > hoje) return;
+    const n = Math.min(EST_DOSE[k], resta);
+    pend.push({ t, ord, k, n, id: `${EST}q|${t.i}|${n}`, novo: k === 0 && t.w > 0, peso: t.w + .35 * difDias(vence, hoje) });
+  });
+  if (s.folgas.has(hoje) || hoje >= c.prova) return feitas;
+  pend.sort((a, b) => b.novo - a.novo || (a.novo ? b.t.w - a.t.w : b.peso - a.peso) || a.ord - b.ord);
+  let cabe = c.tetoQuestoes - usado;
+  const hojeQ = pend.filter(x => x.n <= cabe && (cabe -= x.n, true));
+  return [...feitas, ...hojeQ].sort((a, b) => a.k - b.k || b.t.w - a.t.w || a.ord - b.ord); // ordem fixa: marcar não muda a linha de lugar
+}
+const estPartes = t => t.replace(/\. (Edital: |Do edital, )/, '; $1').split(/;\s*/).map(x => { const m = x.match(/^(.*?)\s*\((\d+)\)$/); return m ? { t: m[1], n: +m[2] } : { t: x, n: 0 }; });
+const estTitulo = u => maiuscula(estPartes(u.t)[0].t.replace(/^Edital: /, ''));
+
+/** Tema feito também fecha o "Estudo SUSEME" do Hoje, pra não marcar duas vezes. */
+function estTema(u, feito) {
+  const hoje = todayIso(), t = store.get(LS.today);
+  estMarcar(`${EST}tema|${u.d}`, feito, estTitulo(u));
+  const m = t?.hoje === hoje && t.itens?.find(i => i.id === 'R-suseme');
+  if (!m) return;
+  const outro = store.get('prio.estLog', []).some(x => x.data === hoje && x.id.startsWith(EST + 'tema|'));
+  if (feito ? m.status === 'feita' : outro || store.get('prio.estFechou') !== hoje) return;
+  store.set('prio.estFechou', feito ? hoje : '');
+  xpSet(m.id, feito ? (XP_PTS[m.prioridade] || 10) : 0);
+  enqueue({ type: feito ? 'done' : 'undo', id: m.id, data: hoje, tarefa: m.tarefa, prioridade: m.prioridade });
+}
+
+function renderEst() {
+  const box = $('#estBox'); if (!box) return;
+  const c = estCron(), hoje = todayIso();
+  if (!c) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.nara}" alt=""><p>Conecte-se pra carregar seu cronograma.</p></div>`; return; }
+  const s = estEstado(c), { dia, fora } = estPlano(c, s, hoje), qs = estQuestoes(c, s, hoje);
+  const feitos = c.dias.filter(u => s.tema[u.d] === hoje), prox = Object.keys(dia).sort(), u = dia[hoje];
+  const folga = s.folgas.has(hoje), faltam = difDias(hoje, c.prova);
+  const min = (store.get('prio.tasks')?.rotinas || []).find(r => r.id === 'R-suseme')?.duracao_min || '150';
+  $('#estSub').textContent = faltam > 0 ? `Prova em ${faltam} dia${faltam > 1 ? 's' : ''} (${fmtDate(c.prova)}${c.provaOficial ? '' : ', estimativa'})` : faltam === 0 ? 'É hoje. Boa prova!' : 'A prova já passou.';
+  const aberto = new Set($$('details[open]', box).map(d => d.dataset.k));
+  box.innerHTML = '';
+  if (faltam <= 0) return;
+
+  // 1. tema do dia
+  const card = document.createElement('article');
+  const mostra = feitos.length ? feitos : u ? [u] : [];
+  card.className = 'k est-tema' + (feitos.length ? ' ok' : '');
+  const linhas = x => estPartes(x.t).map((p, i) => i ? `<li>${esc(maiuscula(p.t))}${p.n ? ` <b>caiu ${p.n}x</b>` : ''}</li>` : p.n ? `<li><b>Caiu ${p.n}x</b> nas últimas 5 provas</li>` : '').join('');
+  card.innerHTML = `<img src="${CHAR.nara}" alt="">` + (mostra.length
+    ? mostra.map(x => { const ar = c.dias.filter(y => y.a === x.a);
+      return `<div class="est-t"><small>${feitos.length ? '✓ TEMA FEITO' : `TEMA DE HOJE · ${esc(min)} MIN`}</small><h3>${esc(estTitulo(x))}</h3><em>${esc(x.a)}${ar.length > 1 ? ` · dia ${ar.indexOf(x) + 1} de ${ar.length}` : ''}</em>${feitos.length ? '' : `<ul>${linhas(x)}</ul>`}</div>`; }).join('')
+    : `<div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(estTitulo(dia[prox[0]]))}</em>` : ''}</div>`);
+  const bts = document.createElement('div');
+  bts.className = 'est-b';
+  const bt = (txt, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; bts.append(b); };
+  const ehFolgaExtra = store.get('prio.estLog', []).some(x => x.id === EST + 'folga' && x.data === hoje);
+  if (u && !feitos.length) { bt('FIZ O TEMA', () => estTema(u, true), 'ok'); bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); }); }
+  if (feitos.length) { bt('DESFAZER', () => estTema(feitos.at(-1), false)); if (prox[0]) bt('FIZ MAIS UM: ' + estTitulo(dia[prox[0]]), () => estTema(dia[prox[0]], true)); }
+  if (ehFolgaExtra && !feitos.length) bt('TIRAR A FOLGA', () => estMarcar(EST + 'folga', false, 'folga'));
+  else if (!feitos.length && !u && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]], true));
+  if (bts.children.length) card.append(bts);
+  box.append(card);
+
+  // 2. Anki e 3. questões
+  const linha = (nome, meta, ok, fn, cor) => {
+    const row = document.createElement('div');
+    row.className = 'prow est-r' + (ok ? ' feita' : ''); row.style.setProperty('--c', cor);
+    row.innerHTML = `<div class="pt"><b>${esc(nome)}</b><small>${esc(meta)}</small></div><button type="button" class="ck" aria-pressed="${ok}" aria-label="${ok ? 'Desmarcar' : 'Marcar'}: ${esc(nome)}">${ok ? '✓' : ''}</button>`;
+    row.onclick = fn;
+    return row;
+  };
+  const lista = document.createElement('div'); lista.className = 'plist';
+  if (!folga || s.anki.has(hoje)) {
+    const ok = s.anki.has(hoje);
+    lista.append(linha('Anki', 'Revisões do dia', ok, () => estMarcar(EST + 'anki', !ok, 'Anki'), 'var(--sky)'));
+    box.append(lista);
+  }
+  if (qs.length) {
+    const tot = qs.reduce((a, x) => a + x.n, 0), fez = qs.filter(x => x.ok).reduce((a, x) => a + x.n, 0);
+    box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">Q</span><h2>Questões · Estratégia</h2><span class="count">${fez}/${tot}</span></div>
+      <p class="sec-sub">Dia apertado? Pule estas, nunca o tema. Elas voltam sozinhas.</p>`);
+    const ul = document.createElement('div'); ul.className = 'plist';
+    qs.forEach(x => ul.append(linha(x.t.n.trim(), `${x.n} questões · ${x.k ? x.k + 'ª revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, () => estMarcar(x.id, !x.ok, `${x.n} questões de ${x.t.n.trim()}`), 'var(--b)')));
+    box.append(ul);
+  }
+
+  // consulta
+  const det = (k, titulo, html) => box.insertAdjacentHTML('beforeend', `<details class="k settings more est-d" data-k="${k}"${aberto.has(k) ? ' open' : ''}><summary>${titulo}</summary>${html}</details>`);
+  let pv = '';
+  for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? `${esc(dia[d].a)}: ${esc(estTitulo(dia[d]))}` : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
+  if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
+  if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTitulo(x))}</span></li>`).join('')}</ul>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O tema que ficou passa pra hoje e a fila inteira anda. Nada acumula: é sempre 1 tema por dia.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+}
+
 /* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
 const BGS = ['sol', 'ceu', 'rosa', 'roxo', 'vermelho', 'noite', 'papel', 'verde'];
 const CHAR_ALIAS = { ryo: 'ryo', nara: 'nara', boru: 'boru', vik: 'vik', duque: 'duque', furia: 'furia' };
@@ -1456,6 +1626,7 @@ function setupTabs() {
     $$('.view').forEach(x => x.classList.toggle('hidden', x.id !== 'view-' + v));
     if (v === 'inbox') setTimeout(() => $('#capText').focus(), 50);
     if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }
+    if (v === 'estudo') { renderEst(); loadCron(); }
     if (v === 'obj') { renderObj(); loadTasks().then(renderObj); }
     if (v === 'hist') { renderHist(); loadHist().then(renderHist); }
     if (v === 'ajustes') { const c = api.cfg(); $('#setUrl').value = c.url || ''; $('#setToken').value = c.token || ''; renderSettings(); }
@@ -1471,7 +1642,7 @@ async function renderNet() {
   else b.classList.add('hidden');
 }
 
-function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); renderObj(); }
+function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); renderObj(); renderEst(); }
 
 /* ---------- Utilidades ---------- */
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -1517,6 +1688,6 @@ setupObj();
 
 if (!api.cfg().onboarded) showOnboarding(0);
 else {
-  $('#app').classList.remove('hidden'); renderAll(); sync();
+  $('#app').classList.remove('hidden'); renderAll(); sync(); loadCron();
   if (location.hash === '#inbox') $('.tabbar [data-view=inbox]').click();
 }
