@@ -1129,28 +1129,36 @@ function estEstado(c) {
   });
   return s;
 }
-/** Distribui o que falta pelos dias livres de hoje até a prova. `ja` no estudo.json = visto antes do app, só entra nas questões. */
+/** Quem estuda no mesmo dia que `u`: outra matéria, um grande com um menor. `g`: 1 menor, 2 grande, 3 sozinho no dia. */
+function estPar(u, fila) {
+  if ((u.g || 3) > 2) return;
+  const outros = fila.filter(x => x !== u && x.a !== u.a && (x.g || 3) + u.g <= 3);
+  return outros.find(x => x.g === 2) || outros[0];
+}
+/** Distribui o que falta pelos dias livres de hoje até a prova: dia -> temas. `ja` no estudo.json = visto antes do app, só entra nas questões. */
 function estPlano(c, s, hoje) {
-  const falta = c.dias.filter(u => !u.ja && !s.tema[u.d]);
-  const feitoHoje = c.dias.some(u => s.tema[u.d] === hoje);
-  const livres = [];
-  for (let d = hoje < c.inicio ? c.inicio : feitoHoje ? addDias(hoje, 1) : hoje; d < c.prova; d = addDias(d, 1)) if (!s.folgas.has(d)) livres.push(d);
-  const revisao = falta.filter(u => u.a === 'Revisão final'), sus = falta.filter(u => u.a === 'SUS');
-  const clinica = falta.filter(u => u.a !== 'SUS' && u.a !== 'Revisão final');
-  const fora = [], dia = {};
-  const cortar = (lista, n) => {
-    if (lista.length <= n) return lista;
-    const sai = [...lista].sort((a, b) => a.w - b.w || b.d.localeCompare(a.d)).slice(0, lista.length - Math.max(0, n));
-    fora.push(...sai);
-    return lista.filter(u => !sai.includes(u));
+  const falta = c.dias.filter(u => !u.ja && !s.tema[u.d]), feitos = c.dias.filter(u => s.tema[u.d] === hoje);
+  const revisao = falta.filter(u => u.a === 'Revisão final');
+  let fila = falta.filter(u => u.a !== 'Revisão final');
+  const fora = [], livres = [];
+  for (let d = feitos.length || hoje < c.inicio ? [addDias(hoje, 1), c.inicio].sort()[1] : hoje; d < c.prova; d = addDias(d, 1)) if (!s.folgas.has(d)) livres.push(d);
+  const pior = lista => [...lista].sort((a, b) => a.w - b.w || b.d.localeCompare(a.d))[0];
+  const tira = (lista, u) => lista.splice(lista.indexOf(u), 1);
+  while (revisao.length > livres.length) { const u = pior(revisao); fora.push(u); tira(revisao, u); }
+  const corpo = livres.slice(0, livres.length - revisao.length), dia = {};
+  const montar = () => {
+    const resta = [...fila], dias = [];
+    // já fez um dos dois de hoje: o par continua valendo pra hoje
+    const par = feitos.length === 1 && estPar(feitos[0], resta);
+    if (par) tira(resta, par);
+    while (resta.length) { const u = resta.shift(), p = estPar(u, resta); if (p) tira(resta, p); dias.push(p ? [u, p] : [u]); }
+    return { par, dias };
   };
-  const nRev = Math.min(revisao.length, livres.length);
-  const corpo = livres.slice(0, livres.length - nRev), fim = livres.slice(livres.length - nRev);
-  const antes = corpo.filter(d => d < c.sus), depois = corpo.filter(d => d >= c.sus);
-  const cl = cortar(clinica, antes.length + Math.max(0, depois.length - sus.length)), su = cortar(sus, depois.length);
-  [...cl.slice(0, antes.length)].forEach((u, k) => { dia[antes[k]] = u; });
-  [...su, ...cl.slice(antes.length)].forEach((u, k) => { dia[depois[k]] = u; });
-  cortar(revisao, fim.length).forEach((u, k) => { dia[fim[k]] = u; });
+  let m = montar();
+  while (m.dias.length > corpo.length) { const u = pior(fila); fora.push(u); tira(fila, u); m = montar(); }
+  if (m.par) dia[hoje] = [m.par];
+  m.dias.forEach((us, k) => { dia[corpo[k]] = us; });
+  revisao.forEach((u, k) => { dia[livres[corpo.length + k]] = [u]; });
   return { dia, fora };
 }
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
@@ -1204,7 +1212,7 @@ function renderEst() {
   const c = estCron(), hoje = todayIso();
   if (!c) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.nara}" alt=""><p>Conecte-se pra carregar seu cronograma.</p></div>`; return; }
   const s = estEstado(c), { dia, fora } = estPlano(c, s, hoje), qs = estQuestoes(c, s, hoje);
-  const feitos = c.dias.filter(u => s.tema[u.d] === hoje), prox = Object.keys(dia).sort(), u = dia[hoje];
+  const feitos = c.dias.filter(u => s.tema[u.d] === hoje), prox = Object.keys(dia).filter(d => d > hoje || !s.folgas.has(hoje)).sort(), us = dia[hoje] || [];
   const folga = s.folgas.has(hoje), faltam = difDias(hoje, c.prova);
   const min = (store.get('prio.tasks')?.rotinas || []).find(r => r.id === 'R-suseme')?.duracao_min || '150';
   $('#estSub').textContent = faltam > 0 ? `Prova em ${faltam} dia${faltam > 1 ? 's' : ''} (${fmtDate(c.prova)}${c.provaOficial ? '' : ', estimativa'})` : faltam === 0 ? 'É hoje. Boa prova!' : 'A prova já passou.';
@@ -1214,20 +1222,21 @@ function renderEst() {
 
   // 1. tema do dia
   const card = document.createElement('article');
-  const mostra = feitos.length ? feitos : u ? [u] : [];
-  card.className = 'k est-tema' + (feitos.length ? ' ok' : '');
+  const mostra = [...us, ...feitos].sort((a, b) => c.dias.indexOf(a) - c.dias.indexOf(b));
+  card.className = 'k est-tema' + (feitos.length && !us.length ? ' ok' : '');
   const quadros = mostra.flatMap(x => { const ar = c.dias.filter(y => y.a === x.a && !fora.includes(y));
-    return estQuadros(x).map((q, i, qs) => ({ ...q, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), conta: qs.length > 1 ? `TEMA ${i + 1} DE ${qs.length}` : '' })); });
+    return estQuadros(x).map((q, i, qs) => ({ ...q, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
   card.innerHTML = quadros.length
-    ? `<div class="est-h"><small>${feitos.length ? '✓ ESTUDO FEITO' : `TEMA DE HOJE · ${esc(min)} MIN`}</small></div>
-      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map(q => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x]) => `<li${x ? ' class="cai"' : ''}><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : 'edital'}</b></li>`).join('')}</ul>` : ''}${q.conta ? `<span class="est-c">${q.conta}</span>` : ''}</section>`).join('')}</div>`
+    ? `<div class="est-h"><small>${!us.length ? '✓ ESTUDO FEITO' : feitos.length ? `✓ ${feitos.length} FEITO · FALTA 1` : `${us.length > 1 ? '2 TEMAS' : 'TEMA'} DE HOJE · ${esc(min)} MIN`}</small></div>
+      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map((q, i) => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x]) => `<li${x ? ' class="cai"' : ''}><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : 'edital'}</b></li>`).join('')}</ul>` : ''}${quadros.length > 1 ? `<span class="est-c">${q.feito && us.length ? '✓ ' : ''}TEMA ${i + 1} DE ${quadros.length}</span>` : ''}</section>`).join('')}</div>`
       + (quadros.length > 1 ? `<div class="est-dots">${quadros.map((q, i) => `<button type="button" aria-label="Ver ${esc(q.t)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : '')
-    : `<img src="${CHAR.nara}" alt=""><div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(estTitulo(dia[prox[0]]))}</em>` : ''}</div>`;
+    : `<img src="${CHAR.nara}" alt=""><div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(dia[prox[0]].map(estTitulo).join(' + '))}</em>` : ''}</div>`;
   const bts = document.createElement('div');
   bts.className = 'est-b';
   const bt = (txt, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; bts.append(b); };
   const ehFolgaExtra = store.get('prio.estLog', []).some(x => x.id === EST + 'folga' && x.data === hoje);
-  if (u && !feitos.length) { bt('ESTUDEI TUDO', () => estTema(u, true), 'ok'); bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); }); }
+  us.forEach(u => bt(us.length + feitos.length > 1 ? 'ESTUDEI ' + u.a.split(/,| e /)[0].toUpperCase() : 'ESTUDEI TUDO', () => estTema(u, true), 'ok'));
+  if (us.length && !feitos.length) bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); });
   if (feitos.length) {
     const ordem = store.get('prio.estLog', []).filter(x => x.data === hoje).map(x => x.id), pos = x => ordem.indexOf(`${EST}tema|${x.d}`);
     const ult = [...feitos].sort((a, b) => pos(a) - pos(b)).at(-1);
@@ -1235,12 +1244,12 @@ function renderEst() {
     bt(estLista ? 'FECHAR A LISTA' : 'FIZ MAIS UM', () => { estLista = !estLista; renderEst(); });
   }
   if (ehFolgaExtra && !feitos.length) bt('TIRAR A FOLGA', () => estMarcar(EST + 'folga', false, 'folga'));
-  else if (!feitos.length && !u && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]], true));
+  else if (!feitos.length && !us.length && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]][0], true));
   if (bts.children.length) card.append(bts);
   // "Fiz mais um": lista por matéria, a de hoje primeiro. Tocar marca; tocar de novo desmarca.
   if (feitos.length && estLista) {
     const itens = c.dias.filter(x => x.a !== 'Revisão final' && !x.ja && (!s.tema[x.d] || s.tema[x.d] === hoje));
-    const areas = [...new Set([feitos[0].a, ...Object.keys(dia).sort().map(d => dia[d].a), ...itens.map(x => x.a)])].filter(ar => itens.some(x => x.a === ar));
+    const areas = [...new Set([feitos[0].a, ...Object.keys(dia).sort().flatMap(d => dia[d].map(x => x.a)), ...itens.map(x => x.a)])].filter(ar => itens.some(x => x.a === ar));
     const lst = document.createElement('div');
     lst.className = 'est-l';
     lst.innerHTML = '<p>Toque no que você também estudou hoje.</p>';
@@ -1295,10 +1304,10 @@ function renderEst() {
   // consulta
   const det = (k, titulo, html) => box.insertAdjacentHTML('beforeend', `<details class="k settings more est-d" data-k="${k}"${aberto.has(k) ? ' open' : ''}><summary>${titulo}</summary>${html}</details>`);
   let pv = '';
-  for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? `<b>${esc(dia[d].a)}</b>: ${esc(estTudo(dia[d]))}` : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
+  for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: é sempre um tema por dia. Achou fácil? Marque e puxe o próximo.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de um tema grande com um menor, de matérias diferentes. Os mais pesados ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
