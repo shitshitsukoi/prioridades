@@ -1129,9 +1129,9 @@ function estEstado(c) {
   });
   return s;
 }
-/** Distribui o que falta pelos dias livres de hoje até a prova. */
+/** Distribui o que falta pelos dias livres de hoje até a prova. `ja` no estudo.json = visto antes do app, só entra nas questões. */
 function estPlano(c, s, hoje) {
-  const falta = c.dias.filter(u => !s.tema[u.d]);
+  const falta = c.dias.filter(u => !u.ja && !s.tema[u.d]);
   const feitoHoje = c.dias.some(u => s.tema[u.d] === hoje);
   const livres = [];
   for (let d = hoje < c.inicio ? c.inicio : feitoHoje ? addDias(hoje, 1) : hoje; d < c.prova; d = addDias(d, 1)) if (!s.folgas.has(d)) livres.push(d);
@@ -1155,7 +1155,7 @@ function estPlano(c, s, hoje) {
 }
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
 function estQuestoes(c, s, hoje, plano) {
-  const temas = [...c.previos.map(t => ({ ...t, sd: c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] })))];
+  const temas = [...c.previos.map(t => ({ ...t, sd: c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && c.baseEstudada) })))];
   const feitas = [], pend = [];
   let usado = 0;
   temas.forEach((t, ord) => {
@@ -1239,7 +1239,7 @@ function renderEst() {
   if (bts.children.length) card.append(bts);
   // "Fiz mais um": lista por matéria, a de hoje primeiro. Tocar marca; tocar de novo desmarca.
   if (feitos.length && estLista) {
-    const itens = c.dias.filter(x => x.a !== 'Revisão final' && (!s.tema[x.d] || s.tema[x.d] === hoje));
+    const itens = c.dias.filter(x => x.a !== 'Revisão final' && !x.ja && (!s.tema[x.d] || s.tema[x.d] === hoje));
     const areas = [...new Set([feitos[0].a, ...Object.keys(dia).sort().map(d => dia[d].a), ...itens.map(x => x.a)])].filter(ar => itens.some(x => x.a === ar));
     const lst = document.createElement('div');
     lst.className = 'est-l';
