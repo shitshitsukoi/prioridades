@@ -421,6 +421,12 @@ input[type=date], input[type=time] { color-scheme: light; }
 
 /* ---------- v2.12: estudo ---------- */
 .est-head { background: linear-gradient(135deg, var(--b), var(--sky)); }
+.est-star { position: absolute; z-index: 2; right: 8px; top: 3px; text-align: center; }
+.est-star.hidden { display: none; }
+.est-star b { display: grid; place-items: center; width: 56px; height: 54px; margin: 0 auto; padding-top: 5px; font: 900 1.2rem/1 Inter; color: #14110f; background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 104 100'%3E%3Cpath d='M50 3 64 34 97 38 73 61 79 94 50 78 21 94 27 61 3 38 36 34Z' fill='%23ffc928' stroke='%2314110f' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.est-star small { display: block; padding: 1px 5px; white-space: nowrap; background: #14110f; color: #ffc928; font: 800 .66rem/1.2 Inter; letter-spacing: 0; }
+.est-n { clear: both; margin: 10px 0 0; font: 600 .84rem/1.4 Inter; }
+.est-b button.ouro { background: #ffc928; }
 .est-tema { background: #dff8f4; padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--b); }
 .est-tema > img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
 .est-tema.ok { background: #dff6e8; }

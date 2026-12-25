@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.16.1';
+const VERSION = '2.17.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1126,9 +1126,10 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga
+ *   R-est|tema|<data original do tema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
- * sai do plano, começando pelo que menos cai. */
+ * sai do plano, começando pelo que menos cai.
+ * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
 const EST = 'R-est|';
 const EST_DOSE = [5, 3, 3, 3], EST_OFS = [0, 2, 6, 13], EST_GAP = [0, 2, 4, 7]; // questões por tema: no dia seguinte e nos dias 3, 7 e 14
 const estCron = () => store.get('prio.cron');
@@ -1153,15 +1154,21 @@ function estMarcar(id, feito, nome, data = todayIso()) {
   renderEst();
   return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Estudo · ${nome}` });
 }
-/** Estado lido do histórico: temas feitos, questões por tema e folgas. */
+/** Estado lido do histórico: temas feitos, questões por tema, folgas e folgas guardadas (`saldo`). */
 function estEstado(c) {
-  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas) };
+  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), saldo: 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
     if (tipo === 'q') (s.q[ref] ||= []).push({ data, n: +n, id });
     if (tipo === 'anki') s.anki.add(data);
-    if (tipo === 'folga') s.folgas.add(data);
+    if (tipo === 'folga') { s.folgas.add(data); extras.add(data); }
+    if (tipo === 'troca') s.trocas.add(data);
+  });
+  const estudou = new Set(Object.values(s.tema));
+  [...new Set([...s.trocas, ...extras])].sort().forEach(d => {
+    if (s.trocas.has(d)) { s.folgas.delete(d); if (estudou.has(d)) s.saldo++; }
+    else if (s.saldo) s.saldo--;
   });
   return s;
 }
@@ -1259,6 +1266,9 @@ function renderEst() {
   const folga = s.folgas.has(hoje), faltam = difDias(hoje, c.prova);
   const min = (store.get('prio.tasks')?.rotinas || []).find(r => r.id === 'R-suseme')?.duracao_min || '150';
   $('#estSub').textContent = faltam > 0 ? `Prova em ${faltam} dia${faltam > 1 ? 's' : ''} (${fmtDate(c.prova)}${c.provaOficial ? '' : ', estimativa'})` : faltam === 0 ? 'É hoje. Boa prova!' : 'A prova já passou.';
+  const est = $('#estStar');
+  est.classList.toggle('hidden', !s.saldo);
+  est.innerHTML = `<b>${s.saldo}</b><small>folga${s.saldo > 1 ? 's' : ''} guardada${s.saldo > 1 ? 's' : ''}</small>`;
   const aberto = new Set($$('details[open]', box).map(d => d.dataset.k));
   box.innerHTML = '';
   if (faltam <= 0) return;
@@ -1279,7 +1289,11 @@ function renderEst() {
   const bt = (txt, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; b.onclick = fn; bts.append(b); };
   const ehFolgaExtra = store.get('prio.estLog', []).some(x => x.id === EST + 'folga' && x.data === hoje);
   us.forEach(u => bt(us.length + feitos.length > 1 ? 'ESTUDEI ' + u.a.split(/,| e /)[0].toUpperCase() : 'ESTUDEI TUDO', () => estTema(u, true), 'ok'));
-  if (us.length && !feitos.length) bt('HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. A fila anda sozinha.'); });
+  const troca = s.trocas.has(hoje);
+  if (us.length && !feitos.length) {
+    if (troca) bt('VOLTAR PRA FOLGA', () => estMarcar(EST + 'troca', false, 'troca da folga'));
+    else bt(s.saldo ? 'USAR 1 FOLGA GUARDADA' : 'HOJE É FOLGA', () => { estMarcar(EST + 'folga', true, 'folga'); toast(s.saldo ? 'Folga guardada usada. Bom descanso!' : 'Folga marcada. A fila anda sozinha.'); }, s.saldo ? 'ouro' : '');
+  }
   if (feitos.length) {
     const ordem = store.get('prio.estLog', []).filter(x => x.data === hoje).map(x => x.id), pos = x => ordem.indexOf(`${EST}tema|${x.d}`);
     const ult = [...feitos].sort((a, b) => pos(a) - pos(b)).at(-1);
@@ -1287,8 +1301,10 @@ function renderEst() {
     bt(estLista ? 'FECHAR A LISTA' : 'FIZ MAIS UM', () => { estLista = !estLista; renderEst(); });
   }
   if (ehFolgaExtra && !feitos.length) bt('TIRAR A FOLGA', () => estMarcar(EST + 'folga', false, 'folga'));
+  else if (folga && !feitos.length && prox[0]) bt(`TROCAR PELO ESTUDO DE ${prox[0] === addDias(hoje, 1) ? 'AMANHÃ' : fmtDate(prox[0])}`, () => { estMarcar(EST + 'troca', true, 'troca da folga'); toast('Marque o tema como feito e a folga fica guardada.'); }, 'ouro');
   else if (!feitos.length && !us.length && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]][0], true));
   if (bts.children.length) card.append(bts);
+  if (troca || (folga && !ehFolgaExtra && prox[0])) card.insertAdjacentHTML('beforeend', `<p class="est-n">${!troca ? 'Trocar é opcional. Se estudar hoje, esta folga fica guardada na estrela.' : feitos.length ? '★ Folga de hoje guardada. Use no dia que quiser.' : 'Ao marcar o tema como feito, você ganha 1 folga guardada. Se não estudar, hoje continua sendo folga.'}</p>`);
   // "Fiz mais um": lista por matéria, a de hoje primeiro. Tocar marca; tocar de novo desmarca.
   if (feitos.length && estLista) {
     const itens = c.dias.filter(x => x.a !== 'Revisão final' && !x.ja && (!s.tema[x.d] || s.tema[x.d] === hoje));
@@ -1350,7 +1366,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Ao usar, a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
