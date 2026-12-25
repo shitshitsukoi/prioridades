@@ -6,6 +6,7 @@
  "sus": "2027-01-15",
  "tetoQuestoes": 40,
  "baseEstudada": "2026-12-22",
+ "folgasDadas": 2,
  "folgas": ["2026-12-25", "2026-12-31", "2027-01-01", "2027-01-10", "2027-01-20", "2027-01-31", "2027-02-07", "2027-02-14"],
  "previos": [{"i": "890b60af88", "n": "Síndromes Hipertensivas da Gestação", "s": "hipertensão na gestação", "w": 6, "b": 745}, {"i": "1d43fa7e2a", "n": "Cervicites", "s": "cervicite", "w": 1, "b": 78}, {"i": "d956b2aff9", "n": "Vulvovaginites", "s": "vulvovaginite", "w": 1, "b": 428}],
  "dias": [

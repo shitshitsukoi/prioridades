@@ -4,7 +4,7 @@ App pessoal (PWA) que mostra as prioridades do dia. Os dados ficam numa planilha
 
 ## Estrutura
 - `index.html`, `styles.css`, `app.js`: o app (sem build, JavaScript puro)
-- `estudo.json`: cronograma da aba ESTUDO (temas, folgas, data da prova). Em cada tema, `g` é a dificuldade (1 fácil, 2 médio, 3 difícil, sozinho no dia; a aba junta fáceis e médios de matérias diferentes), `s` são os subtemas, `sus` é a data em que o SUS começa e `ja` marca o que foi visto antes do app. Editar aqui muda o que a aba mostra; o campo `d` identifica o tema no Log, então não reaproveite nem troque. Cópia de segurança legível: aba "Cronograma SUSEME" da planilha (o app não lê essa aba; ao mudar um, mude o outro).
+- `estudo.json`: cronograma da aba ESTUDO (temas, folgas, data da prova). Em cada tema, `g` é a dificuldade (1 fácil, 2 médio, 3 difícil, sozinho no dia; a aba junta fáceis e médios de matérias diferentes), `s` são os subtemas, `sus` é a data em que o SUS começa e `ja` marca o que foi visto antes do app. `folgasDadas` são folgas guardadas de presente, que somam na estrela às ganhas por troca. Editar aqui muda o que a aba mostra; o campo `d` identifica o tema no Log, então não reaproveite nem troque. Cópia de segurança legível: aba "Cronograma SUSEME" da planilha (o app não lê essa aba; ao mudar um, mude o outro).
 - `sw.js`: service worker (offline)
 - `apps-script/Code.gs`: API que roda dentro da planilha
 

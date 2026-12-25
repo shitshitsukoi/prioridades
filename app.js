@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.3';
+const VERSION = '2.17.4';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1157,9 +1157,9 @@ function estMarcar(id, feito, nome, data = todayIso()) {
   renderEst();
   return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Estudo · ${nome}` });
 }
-/** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`) e os dias em que uma delas foi gasta (`usadas`). */
+/** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: 0 }, extras = new Set();
+  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
