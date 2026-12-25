@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.0';
+const VERSION = '2.17.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1383,7 +1383,10 @@ function renderEst() {
     box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">Q</span><h2>Questões · Estratégia</h2><span class="count">${fez}/${tot}</span></div>
       <p class="sec-sub">Dia apertado? Pule estas, nunca o tema. Elas voltam sozinhas.</p>`);
     const ul = document.createElement('div'); ul.className = 'plist';
-    qs.forEach(x => ul.append(linha(x.t.n.trim(), `${x.n} questões · ${x.k ? x.k + 'ª revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, () => estMarcar(x.id, !x.ok, `${x.n} questões de ${x.t.n.trim()}`), 'var(--b)')));
+    qs.forEach(x => ul.append(linha(x.t.n.trim(), `${x.n} questões · ${x.k ? x.k + 'ª revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, () => {
+      if (x.ok && !confirm(`Desmarcar ${x.n} questões de ${x.t.n.trim()}?`)) return; // a linha inteira é tocável: sem perguntar, um toque sem querer apagava
+      estMarcar(x.id, !x.ok, `${x.n} questões de ${x.t.n.trim()}`);
+    }, 'var(--b)')));
     box.append(ul);
   }
 
