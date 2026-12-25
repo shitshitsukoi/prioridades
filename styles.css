@@ -421,6 +421,26 @@ input[type=date], input[type=time] { color-scheme: light; }
 
 /* ---------- v2.12: estudo ---------- */
 .est-head { background: linear-gradient(135deg, var(--b), var(--sky)); }
+.est-star { position: absolute; z-index: 2; right: 8px; top: 3px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; }
+.est-star.hidden { display: none; }
+.est-star b, .est-dlg .estrela { display: grid; place-items: center; width: 56px; height: 54px; margin: 0 auto; padding-top: 5px; font: 900 1.2rem/1 Inter; color: #14110f; background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -2 104 100'%3E%3Cpath d='M50 3 64 34 97 38 73 61 79 94 50 78 21 94 27 61 3 38 36 34Z' fill='%23ffc928' stroke='%2314110f' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.est-star small { display: block; padding: 1px 5px; white-space: nowrap; background: #14110f; color: #ffc928; font: 800 .66rem/1.2 Inter; letter-spacing: 0; }
+.est-n { clear: both; margin: 10px 0 0; font: 600 .84rem/1.4 Inter; }
+.est-star.gira b { animation: gira .42s cubic-bezier(.3, .1, .3, 1); }
+@keyframes gira { 40% { transform: scale(1.35) rotate(160deg); } 100% { transform: scale(1) rotate(360deg); } }
+#estFolga { width: min(340px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 6px; border: 0; background: none; overflow: visible; }
+#estFolga::backdrop { background: rgba(20, 17, 15, .62); }
+#estFolga[open] .est-dlg { animation: abre .3s cubic-bezier(.2, 1.5, .4, 1); }
+#estFolga[open] .estrela { animation: gira .5s .08s cubic-bezier(.3, .1, .3, 1) backwards; }
+@keyframes abre { from { transform: scale(.4) rotate(-6deg); opacity: 0; } }
+.est-dlg { background: #fff; padding: 18px 16px 16px; text-align: center; overflow: hidden; }
+.est-dlg > * { position: relative; }
+.est-dlg .raios { position: absolute; left: 50%; top: 58px; width: 700px; height: 700px; margin: -350px; background: repeating-conic-gradient(#ffc92855 0 6deg, transparent 6deg 15deg); -webkit-mask: radial-gradient(circle, #000 60px, transparent 190px); mask: radial-gradient(circle, #000 60px, transparent 190px); }
+.est-dlg .estrela { width: 96px; height: 92px; padding-top: 8px; font-size: 2rem; }
+.est-dlg h3 { margin: 8px 0 4px; font: 900 1.4rem/1.15 Inter; letter-spacing: -.5px; }
+.est-dlg p { margin: 0; font: 600 .92rem/1.4 Inter; }
+.est-b button.leve { flex: 1 1 100%; min-height: 40px; padding: 4px; border: 0; background: none; font: 700 .86rem Inter; text-decoration: underline; text-underline-offset: 3px; }
+.est-desc { margin: 0 0 10px; padding: 8px 10px; border: 2.5px solid var(--ink); background: #fff3c4; font: 700 .86rem/1.35 Inter; }
 .est-tema { background: #dff8f4; padding: 12px; margin-bottom: 10px; filter: none; box-shadow: 4px 4px 0 var(--b); }
 .est-tema > img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
 .est-tema.ok { background: #dff6e8; }
@@ -501,6 +521,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .graf-t tbody th { text-align: left; font: 800 .78rem/1.1 Inter; }
 .graf-t i, .graf-leg i { display: grid; place-items: center; height: 30px; border: 2px solid rgba(20,17,15,.35); background: #fff; font: 900 .9rem/1 Inter; }
 .graf i.on { background: var(--b); border-color: var(--ink); }
+.graf i.folga { background: #ffc928; border-color: var(--ink); }
 .graf i.meio { background: linear-gradient(0deg, var(--b) 50%, #fff 50%); border-color: var(--ink); }
 .graf i.hj { background: #fff3c4; border-color: var(--ink); }
 .graf-t i.fut { border: 2px dashed rgba(20,17,15,.2); }
