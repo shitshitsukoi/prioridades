@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.2';
+const VERSION = '2.17.3';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1278,8 +1278,8 @@ function estAbrirFolga(c, s, us, feitos) {
   dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
   if (pode) $('[data-usar]', dlg).onclick = () => { dlg.close(); estMarcar(EST + 'folga', true, 'folga'); toast('Folga usada. Bom descanso!'); };
   navigator.vibrate?.(18);
-  est.classList.remove('gira'); void est.offsetWidth; est.classList.add('gira');
-  setTimeout(() => { est.classList.remove('gira'); if (!dlg.open) dlg.showModal(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420);
+  est.classList.remove('brilha'); void est.offsetWidth; est.classList.add('brilha');
+  setTimeout(() => { est.classList.remove('brilha'); if (!dlg.open) dlg.showModal(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420);
 }
 
 let estQuadro = 0, estLista = false, estListaNova = true;
