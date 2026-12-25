@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.16.0';
+const VERSION = '2.16.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -259,6 +259,27 @@ const isFuria = i => i.prioridade === 'P4' ? /estourou/i.test(i.notas || '') : c
 /** Canceladas: as marcadas neste celular + as que a planilha já mostra como canceladas. */
 const canceladas = () => new Set([...store.get('prio.canceladas', []), ...(store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada').map(t => t.id)]);
 
+/* ---------- Estudo da SUSEME fica só na aba Estudo ----------
+ * Tema, questões e Anki gravados como tarefa avulsa por outro projeto do Claude não entram no Hoje (continuam em Pendências).
+ * Só vale para origem "claude" sem rank escolhido por ele: o que ele criou no app ou no WhatsApp, ou trocou de rank, aparece.
+ * O plano das 6h segue a mesma regra: ao mudar aqui, mudar lá. */
+const EST_MATERIAL = /\b(questao|questoes|anki|flashcards?|simulados?)\b/;
+const EST_VERBO = /\b(estudar|revisar|rever|revisao|ler|assistir|aulas?)\b/;
+const EST_BUROCRACIA = /\b(edital|inscricao|inscrever|taxa|boleto|documentos?|certificado|tcc|artigo|liga)\b/;
+function estTermos() {
+  const c = store.get('prio.cron');
+  return (c?.dias || []).flatMap(d => [d.a, d.t, ...(d.s || []).map(x => x[0]), ...(d.e || []).map(x => x.s)]).concat((c?.previos || []).map(x => x.s))
+    .map(x => fold(x).trim()).filter(x => x.length > 1);
+}
+function estudoAvulso(id) {
+  const t = taskById(id);
+  if (!t || t.origem !== 'claude' || t.prioridade_manual === 'sim' || rankOv()[id]) return false;
+  const nome = fold(t.tarefa), tudo = nome + ' ' + fold(t.notas);
+  if (EST_BUROCRACIA.test(nome)) return false;
+  const daProva = txt => /\bsuseme\b|estrategia med/.test(txt) || estTermos().some(x => ` ${txt.replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${x.replace(/[^a-z0-9]+/g, ' ').trim()} `));
+  return (EST_MATERIAL.test(nome) && daProva(tudo)) || (EST_VERBO.test(nome) && daProva(nome));
+}
+
 /* ---------- Tela Hoje ---------- */
 /* Sono, água/alimentação e o preparo do sono (telas, WhatsApp) são rank S, mas acontecem ao longo do dia ou à noite:
  * não contam pra comemoração de S, A e B fechados. */
@@ -304,7 +325,8 @@ function renderToday() {
   const t = store.get(LS.today);
   const list = $('#todayList');
   list.innerHTML = '';
-  const hasItems = t && (t.itens?.length || t.aClassificar?.length);
+  const semRank = (t?.aClassificar || []).filter(i => !estudoAvulso(i.id));
+  const hasItems = t && (t.itens?.length || semRank.length);
   $('#emptyToday').classList.toggle('hidden', !!hasItems);
   if (!t) { setAura(0); return; }
 
@@ -316,7 +338,7 @@ function renderToday() {
 
   const pend = new Set(t._pending || []);
   const canc = canceladas(), parou = rotParadas();
-  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id) && !isObj(i.id)).map(withOv); // objetivo não é missão: não se marca
+  const itens = (t.itens || []).filter(i => i.status !== 'adiada' && !canc.has(i.id) && !parou.has(i.id) && !isObj(i.id) && !estudoAvulso(i.id)).map(withOv); // objetivo não é missão: não se marca
   const routes = routeGroups(itens);
   const core = itens.filter(i => rank(i.prioridade) <= 3);
   const coreDone = core.filter(i => i.status === 'feita').length;
@@ -394,7 +416,7 @@ function renderToday() {
     list.append(cards);
   }
 
-  if (t.aClassificar?.length) list.append(classifySection(t.aClassificar));
+  if (semRank.length) list.append(classifySection(semRank));
 
   if (!stale && (new Date().getHours() >= 20 || store.get('prio.fecharDia') === t.hoje)) list.append(fechamentoEl(itens, t.hoje));
   else if (!stale) {
@@ -605,7 +627,7 @@ function routeGroups(itens) {
   };
   itens.filter(i => i.status !== 'feita' && i.status !== 'adiada').forEach(i => add(i, false));
   const noHoje = new Set(itens.map(i => i.id)); // feita/adiada no Hoje não volta pelas rotas
-  (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && t.prioridade !== 'P5' && !doneLocal().has(t.id) && !noHoje.has(t.id)).forEach(t => add(t, true));
+  (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && t.prioridade !== 'P5' && !doneLocal().has(t.id) && !noHoje.has(t.id) && !estudoAvulso(t.id)).forEach(t => add(t, true));
   return Object.values(out);
 }
 function routeFor(item, groups) {
