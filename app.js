@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.1';
+const VERSION = '2.17.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1228,7 +1228,7 @@ function estQuestoes(c, s, hoje, plano) {
     const log = s.q[t.i] || [], hj = log.find(l => l.data === hoje);
     if (hj) { usado += hj.n; feitas.push({ t, ord, k: log.indexOf(hj), n: hj.n, id: hj.id, ok: true }); return; }
     const k = log.length, resta = t.b - log.reduce((a, l) => a + l.n, 0);
-    if (!t.sd || k >= EST_DOSE.length || resta <= 0) return;
+    if ((!t.sd && !k) || k >= EST_DOSE.length || resta <= 0) return; // já fez questões do assunto: a revisão anda mesmo com o tema do dia em aberto
     const vence = k ? [addDias(log[0].data, EST_OFS[k]), addDias(log.at(-1).data, EST_GAP[k])].sort()[1] : addDias(t.sd, 1);
     if (vence > hoje) return;
     const n = Math.min(EST_DOSE[k], resta);
