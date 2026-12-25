@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.15.1';
+const VERSION = '2.16.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -88,8 +88,8 @@ async function sync({ quiet = true } = {}) {
   try {
     const ops = await queue.all();
     if (ops.length) {
-      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img, rotina }) =>
-        ({ opId, type, task, id, data, fields, tarefa, prioridade, arco, capitulo, img, rotina })));
+      const res = await api.post(ops.map(({ opId, type, task, id, data, fields, tarefa, prioridade, rotina }) =>
+        ({ opId, type, task, id, data, fields, tarefa, prioridade, rotina })));
       const okIds = [], failed = store.get(LS.failed, []);
       for (const r of res.results) {
         const op = ops.find(o => o.opId === r.opId);
@@ -104,13 +104,13 @@ async function sync({ quiet = true } = {}) {
       store.set(LS.failed, failed.slice(-20));
       markRecentSynced(okIds);
     }
-    const [today, tasksOk, backupOk] = await Promise.all([api.get('today'), loadTasks(), restoreXp(), loadHist()]);
+    const [today, tasksOk, backupOk] = await Promise.all([api.get('today'), loadTasks(), restoreXp()]);
     if (tasksOk && backupOk) await registrarMetas();
     store.set(LS.today, today);
     store.set(LS.lastSync, Date.now());
     await applyPendingToToday();
     renderToday();
-    renderPend(); renderHist(); renderObj(); renderEst();
+    renderPend(); renderObj(); renderEst(); renderGraf();
     if (!quiet) toast('Sincronizado ✓');
   } catch (e) {
     if (!quiet) toast('Não deu pra sincronizar: ' + e.message);
@@ -208,6 +208,7 @@ function rotParadas() {
 }
 
 async function enqueue(op) {
+  if (op.type === 'postpone') { const d = xpDays(); ((d[op.data] ||= { ids: {} }).ad ||= {})[op.id] = 1; store.set('prio.xp', d); } // conta no gráfico já, sem esperar a planilha
   await queue.add(op);
   await applyPendingToToday();
   renderToday();
@@ -537,6 +538,7 @@ async function restoreXp() {
     if (l.id.startsWith(EST)) { estLogAplicar(estLog, l.id, l.data, l.acao === 'feito'); continue; } // estudo não dá XP
     if (l.id.startsWith(OBJ_CK)) { objLogAplicar(objLog, l.id, l.data, l.acao === 'feito'); continue; } // progresso de objetivo não dá XP
     const d = days[l.data] ||= { ids: {} };
+    if (l.acao === 'adiado') (d.ad ||= {})[l.id] = 1;
     if (l.acao === 'feito') { if (l.id === 'R-rank-s') d.s = true; else d.ids[l.id] = xpPtsFor(l.id, l.prioridade); }
     if (l.acao === 'desfeito') { if (l.id === 'R-rank-s') d.s = false; else delete d.ids[l.id]; }
   }
@@ -1100,7 +1102,7 @@ function setupObj() {
 }
 
 /* ---------- Estudo (cronograma da SUSEME) ----------
- * Aba separada: não aparece no Hoje, não dá XP e não entra na História.
+ * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
  *   R-est|tema|<data original do tema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
@@ -1127,7 +1129,7 @@ function estMarcar(id, feito, nome, data = todayIso()) {
   store.set('prio.estLog', log);
   if (feito) navigator.vibrate?.(18);
   renderEst();
-  return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Estudo · ${nome} (fora da História)` });
+  return enqueue({ type: feito ? 'done' : 'undo', id, data, tarefa: `Estudo · ${nome}` });
 }
 /** Estado lido do histórico: temas feitos, questões por tema e folgas. */
 function estEstado(c) {
@@ -1329,120 +1331,102 @@ function renderEst() {
   det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
-/* ---------- História: arcos (jornadas) e capítulos semanais em mangá ---------- */
-const BGS = ['sol', 'ceu', 'rosa', 'roxo', 'vermelho', 'noite', 'papel', 'verde'];
-const CHAR_ALIAS = { ryo: 'ryo', nara: 'nara', boru: 'boru', vik: 'vik', duque: 'duque', furia: 'furia' };
-async function loadHist() {
-  if (!navigator.onLine || !api.cfg().url) return;
-  try { const j = await api.get('historia'); store.set('prio.hist', { ...j, em: Date.now() }); } catch (e) { console.warn(e); }
+/* ---------- Gráficos: a semana dia a dia e semana a semana ----------
+ * Tudo sai do Log e das Tarefas da planilha, recalculado a cada sincronização (nada é escrito nem gerado à mão).
+ * Semana = segunda a domingo. Vale a última ação de cada dia: feito conta, desfeito anula. */
+const GRAF_LINHAS = [ // [nome, valor do dia, máximo por dia]
+  ['SUSEME', d => +!!d.ids?.['R-suseme'], 1],
+  ['Academia', d => +!!d.ids?.['R-academia'], 1],
+  ['Inglês', d => +!!d.ids?.['R-ingles'], 1],
+  ['Água', d => +!!d.ids?.['R-agua-1'] + +!!d.ids?.['R-agua-2'], 2],
+  ['Rank S todo', d => +!!d.s, 1],
+  ['Dia fechado', d => +!!d.ids?.['R-fechamento'], 1],
+];
+const GRAF_SEMANAS = 8;
+const segunda = iso => addDias(iso, -((new Date(iso + 'T12:00').getDay() + 6) % 7));
+const ehTarefa = id => !/^(R-|agenda-|plano-)/.test(id);
+let grafSem = null, grafMet = 'SUSEME'; // semana aberta (segunda-feira; null = a atual) e medida do gráfico de semanas
+
+/** Números de uma semana a partir dos dias já somados do Log. */
+function grafSemana(seg) {
+  const all = xpDays(), datas = Array.from({ length: 7 }, (_, i) => addDias(seg, i)), dias = datas.map(d => all[d] || {});
+  const feitas = new Set(dias.flatMap(d => Object.keys(d.ids || {}).filter(ehTarefa)));
+  return {
+    seg, datas, dias, feitas: [...feitas],
+    linhas: GRAF_LINHAS.map(([nome, val, max]) => { const v = dias.map(val); return { nome, max, v, total: v.reduce((a, b) => a + b, 0) }; }),
+    adiadas: dias.reduce((n, d) => n + Object.keys(d.ad || {}).length, 0),
+    canceladas: (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada' && datas.includes(String(t.atualizada_em).slice(0, 10))).length,
+    xp: dias.reduce((n, d) => n + Object.values(d.ids || {}).reduce((a, b) => a + b, 0), 0),
+  };
 }
-const capParse = c => {
-  let q = [], n = {};
-  try { q = JSON.parse(c.quadros || '[]'); } catch {}
-  try { n = JSON.parse(c.numeros || '{}'); } catch {}
-  return { ...c, q: Array.isArray(q) ? q : [], n };
+/** Medidas do gráfico de semanas: [valor, máximo da semana (0 = sem máximo), unidade]. */
+const GRAF_MED = {
+  SUSEME: s => [s.linhas[0].total, 7, 'dias de estudo'],
+  ACADEMIA: s => [s.linhas[1].total, 7, 'dias de academia'],
+  'INGLÊS': s => [s.linhas[2].total, 7, 'dias de inglês'],
+  'ÁGUA': s => [s.linhas[3].total, 14, 'garrafas de 1,5 L'],
+  TAREFAS: s => [s.feitas.length, 0, 'tarefas feitas'],
+  XP: s => [s.xp, 0, 'XP'],
 };
-const capImg = c => store.get('prio.capas', {})[`${c.arco}-${c.capitulo}`] || c.imagem || '';
-function charImg(who, cls = '') {
-  const k = CHAR_ALIAS[String(who || '').toLowerCase()];
-  return k ? `<img class="ci ${cls}" src="${CHAR[k]}" alt="">` : '';
-}
-function quadroEl(q) {
-  const el = document.createElement('div');
-  const bg = BGS.includes(q.bg) ? q.bg : 'papel';
-  el.className = `k qd t-${q.t || 'fala'} bg-${bg} sz-${q.size || 'n'}${q.efeito ? ' fx-' + q.efeito : ''}`;
-  const zoom = ['olhos', 'rosto'].includes(q.zoom) ? 'z-' + q.zoom : '';
-  const flip = q.flip ? 'flip' : '';
-  const sfx = q.sfx ? `<div class="sfx qsfx">${esc(q.sfx)}</div>` : '';
-  const lines = ['sol', 'ceu', 'vermelho', 'rosa'].includes(bg) || q.t === 'capa' ? '<div class="lines"></div>' : '<div class="tone"></div>';
-  switch (q.t) {
-    case 'capa':
-      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip} big`)}<div class="qcap"><small>${esc(q.label || '')}</small><b>${esc(q.txt || '')}</b></div>${sfx}`; break;
-    case 'num': {
-      const dots = Array.isArray(q.dots) && q.dots[1] > 0 && q.dots[1] <= 40
-        ? `<div class="qdots">${Array.from({ length: q.dots[1] }, (_, k) => `<i class="${k < q.dots[0] ? 'on' : ''}"></i>`).join('')}</div>` : '';
-      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip} side`)}<div class="qnum"><b>${esc(q.big || '')}</b><span>${esc(q.label || '')}</span>${dots}${q.txt ? `<p>${esc(q.txt)}</p>` : ''}</div>${sfx}`; break;
-    }
-    case 'narr':
-      el.innerHTML = `${lines}<div class="box nar qnar">${esc(q.txt || '')}</div>${sfx}`; break;
-    case 'duelo':
-      el.innerHTML = `${lines}<div class="duel">${charImg(q.who, zoom)}<span class="vs">VS</span>${charImg(q.who2, `${zoom} flip`)}</div>
-        ${q.txt ? `<div class="bal qb l">${esc(q.txt)}</div>` : ''}${q.txt2 ? `<div class="bal qb r">${esc(q.txt2)}</div>` : ''}${sfx}`; break;
-    case 'fim':
-      el.innerHTML = `${lines}<div class="qfim"><b>${esc(q.txt || 'CONTINUA…')}</b>${q.label ? `<span>${esc(q.label)}</span>` : ''}</div>${charImg(q.who, `${zoom} ${flip} side`)}`; break;
-    default: // fala
-      el.innerHTML = `${lines}${charImg(q.who, `${zoom} ${flip}`)}<div class="bal qb">${esc(q.txt || '')}</div>${sfx}`;
-  }
-  return el;
-}
-function arcInfo(h) {
-  const a = (h?.arcos || []).find(x => String(x.n) === String(h?.arcoAtual)) || (h?.arcos || [])[0];
-  if (!a) return null;
-  const d = s => new Date(s + 'T12:00');
-  const total = Math.max(1, Math.round((d(a.fim) - d(a.inicio)) / 864e5));
-  const passou = Math.min(total, Math.max(0, Math.round((d(todayIso()) - d(a.inicio)) / 864e5)));
-  return { ...a, total, passou, falta: total - passou };
-}
-function renderHist() {
-  const box = $('#histList'); if (!box) return;
-  const h = store.get('prio.hist');
+
+function renderGraf() {
+  const box = $('#grafBox'); if (!box) return;
+  const hoje = todayIso(), atual = segunda(hoje);
+  const datas = Object.keys(xpDays()).filter(d => d <= hoje).sort();
+  if (!datas.length) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.nara}" alt=""><p>${api.cfg().url ? 'Marque a primeira missão e o gráfico começa.' : 'Conecte a planilha pra ver seus gráficos.'}</p></div>`; return; }
+  const primeira = segunda(datas[0]);
+  if (!grafSem || grafSem < primeira || grafSem > atual) grafSem = atual;
+  const s = grafSemana(grafSem), ant = grafSem > primeira ? grafSemana(addDias(grafSem, -7)) : null;
   box.innerHTML = '';
-  if (!h) { box.innerHTML = `<div class="k pend-empty"><img src="${CHAR.nara}" alt=""><p>Conecte-se pra carregar a história.</p></div>`; return; }
-  const a = arcInfo(h);
-  if (a) box.insertAdjacentHTML('beforeend', `<div class="k arc"><div class="lines"></div><small>ARCO ${esc(a.n)} · EM ANDAMENTO</small><h2>${esc(a.titulo)}</h2>
-    <div class="xpbar"><i style="width:${Math.round(a.passou / a.total * 100)}%"></i></div>
-    <span>Dia ${a.passou} de ${a.total} · faltam ${a.falta} dias · fim ${fmtDate(a.fim)}</span></div>`);
-  const caps = (h.capitulos || []).map(capParse).sort((x, y) => (+y.arco - +x.arco) || (+y.capitulo - +x.capitulo));
-  if (!caps.length) { box.insertAdjacentHTML('beforeend', '<p class="sec-sub">O primeiro capítulo sai no domingo às 20h.</p>'); return; }
-  let lastArc;
-  caps.forEach(c => {
-    if (c.arco !== lastArc) {
-      lastArc = c.arco;
-      const ai = (h.arcos || []).find(x => String(x.n) === String(c.arco));
-      box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--s)"><span class="rank">${esc(c.arco)}</span><h2>Arco ${esc(c.arco)}${ai ? ' · ' + esc(ai.titulo) : ''}</h2></div>`);
-    }
-    const capa = c.q.find(q => q.t === 'capa') || {};
-    const img = capImg(c);
-    const card = document.createElement('button');
-    card.type = 'button'; card.className = 'k capcard bg-' + (capa.bg || 'sol');
-    card.innerHTML = `${img ? `<img class="cover" src="${img}" alt="">` : `<div class="lines"></div>${charImg(capa.who || 'ryo', 'side')}`}
-      <div class="cc"><small>CAPÍTULO ${esc(c.capitulo)}${c.de ? ' · ' + fmtDate(c.de) + '–' + fmtDate(c.ate) : ''}</small><b>${esc(c.titulo)}</b></div>`;
-    card.onclick = () => openCap(c);
-    box.append(card);
-  });
-}
-function openCap(c) {
-  const r = $('#histReader');
-  const img = capImg(c);
-  r.innerHTML = `<div class="rd-head"><button type="button" class="mini" id="rdBack">← VOLTAR</button><small>ARCO ${esc(c.arco)} · CAPÍTULO ${esc(c.capitulo)}</small></div>
-    <h1 class="rd-title">${esc(c.titulo)}</h1>
-    ${img ? `<div class="k rd-cover"><img src="${img}" alt=""></div>` : ''}
-    <div class="page-grid"></div>
-    ${c.prompt_capa ? `<div class="k settings rd-prompt"><small class="cap-label">ILUSTRAÇÃO DESTE CAPÍTULO</small>
-      <p class="small">Gere essa imagem no seu gerador de IA e anexe aqui. Ela vira a capa do capítulo (e fica salva na planilha).</p>
-      <pre id="rdPrompt">${esc(c.prompt_capa)}</pre>
-      <div class="rd-btns"><button type="button" class="btn ghost" id="rdCopy">COPIAR PROMPT</button>
-      <label class="btn ghost">ANEXAR IMAGEM<input type="file" accept="image/*" id="rdImg" hidden></label></div></div>` : ''}`;
-  const grid = $('.page-grid', r);
-  c.q.forEach(q => grid.append(quadroEl(q)));
-  r.classList.remove('hidden'); r.scrollTop = 0; document.body.style.overflow = 'hidden';
-  $('#rdBack').onclick = () => { r.classList.add('hidden'); document.body.style.overflow = ''; renderHist(); };
-  $('#rdCopy') && ($('#rdCopy').onclick = () => navigator.clipboard?.writeText(c.prompt_capa).then(() => toast('Prompt copiado ✓')));
-  $('#rdImg') && $('#rdImg').addEventListener('change', e => {
-    const f = e.target.files?.[0]; if (!f) return;
-    const im = new Image();
-    im.onload = () => {
-      const S = 520, cv = document.createElement('canvas'); const r2 = Math.min(1, S / Math.max(im.width, im.height));
-      cv.width = Math.round(im.width * r2); cv.height = Math.round(im.height * r2);
-      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-      let q = .8, data = cv.toDataURL('image/jpeg', q);
-      while (data.length > 45000 && q > .25) data = cv.toDataURL('image/jpeg', q -= .1);
-      const all = store.get('prio.capas', {}); all[`${c.arco}-${c.capitulo}`] = data; store.set('prio.capas', all);
-      enqueue({ type: 'capa', arco: c.arco, capitulo: c.capitulo, img: data });
-      URL.revokeObjectURL(im.src); toast('Capa salva ✓'); openCap(c);
-    };
-    im.src = URL.createObjectURL(f);
-  });
+
+  // a semana, dia a dia
+  const card = document.createElement('div');
+  card.className = 'k graf';
+  const cel = (l, v, i) => {
+    const d = s.datas[i], cls = v >= l.max ? 'on' : v ? 'meio' : d > hoje ? 'fut' : d === hoje ? 'hj' : '';
+    const txt = v >= l.max ? 'feito' : v ? 'metade' : d > hoje ? 'ainda não chegou' : d === hoje ? 'hoje, em aberto' : 'não feito';
+    return `<td><i class="${cls}" role="img" aria-label="${txt}">${v >= l.max ? '✓' : v ? '½' : ''}</i></td>`;
+  };
+  card.innerHTML = `<div class="graf-nav"><button type="button" data-n="-7" aria-label="Semana anterior"${grafSem > primeira ? '' : ' disabled'}>‹</button>
+      <h3><small>${grafSem === atual ? 'ESTA SEMANA' : 'SEMANA'}</small>${fmtDate(s.datas[0])} a ${fmtDate(s.datas[6])}</h3>
+      <button type="button" data-n="7" aria-label="Próxima semana"${grafSem < atual ? '' : ' disabled'}>›</button></div>
+    <table class="graf-t"><thead><tr><td></td>${s.datas.map((d, i) => `<th scope="col" class="${d === hoje ? 'hj' : ''}">${'STQQSSD'[i]}<b>${+d.slice(8)}</b></th>`).join('')}<td></td></tr></thead>
+    <tbody>${s.linhas.map(l => `<tr><th scope="row">${l.nome}</th>${l.v.map((v, i) => cel(l, v, i)).join('')}<td class="tot"><b>${l.total}</b>/${l.max * 7}</td></tr>`).join('')}</tbody></table>
+    <div class="graf-leg"><span><i class="on">✓</i>feito</span><span><i class="meio">½</i>1 garrafa</span><span><i></i>não feito</span>${grafSem === atual ? '<span><i class="hj"></i>hoje</span>' : ''}</div>`;
+  $$('.graf-nav button', card).forEach(b => b.onclick = () => { grafSem = addDias(grafSem, +b.dataset.n); renderGraf(); });
+  box.append(card);
+
+  // números da semana
+  const nums = [['Tarefas feitas', s.feitas.length, ant?.feitas.length], ['Adiamentos', s.adiadas, ant?.adiadas], ['Canceladas', s.canceladas, ant?.canceladas], ['XP', s.xp, ant?.xp]];
+  box.insertAdjacentHTML('beforeend', `<div class="graf-n">${nums.map(([l, v, a]) => `<div><small>${l}</small><b>${v.toLocaleString('pt-BR')}</b><span>${a == null ? 'primeira semana' : 'anterior: ' + a.toLocaleString('pt-BR')}</span></div>`).join('')}</div>`);
+  if (s.feitas.length) box.insertAdjacentHTML('beforeend', `<details class="k settings more graf-d"><summary>VER TAREFAS FEITAS</summary><ul class="graf-l">${s.feitas.map(id => `<li>${esc(taskById(id)?.tarefa || 'Tarefa removida da planilha')}</li>`).join('')}</ul></details>`);
+
+  // semana a semana (tocar numa barra abre a semana lá em cima)
+  const sems = [];
+  for (let d = atual; d >= primeira && sems.length < GRAF_SEMANAS; d = addDias(d, -7)) sems.unshift(grafSemana(d));
+  const med = sems.map(GRAF_MED[grafMet]), teto = med[0][1] || Math.max(1, ...med.map(m => m[0]));
+  const sc = document.createElement('div');
+  sc.className = 'k graf';
+  sc.innerHTML = `<h3>Semana a semana</h3>
+    <div class="chips graf-m">${Object.keys(GRAF_MED).map(m => `<button type="button" data-m="${m}" class="${m === grafMet ? 'on' : ''}" aria-pressed="${m === grafMet}">${m}</button>`).join('')}</div>
+    <p class="graf-u">${med[0][2]}${med[0][1] ? `, de ${med[0][1]} por semana` : ' por semana'}</p>
+    <div class="graf-b">${sems.map((x, i) => `<button type="button" data-s="${x.seg}" class="${x.seg === grafSem ? 'on' : ''}" aria-label="Semana de ${fmtDate(x.seg)}: ${med[i][0]} ${med[i][2]}${x.seg === atual ? ', em andamento' : ''}">
+      <span class="col"><b>${med[i][0].toLocaleString('pt-BR')}</b><i class="${x.seg === atual ? 'and' : ''}" style="height:${Math.round(med[i][0] / teto * 100)}px"></i></span><small>${fmtDate(x.seg)}${x.seg === atual ? '<br>agora' : ''}</small></button>`).join('')}</div>`;
+  $$('.graf-m button', sc).forEach(b => b.onclick = () => { grafMet = b.dataset.m; renderGraf(); });
+  $$('.graf-b button', sc).forEach(b => b.onclick = () => { grafSem = b.dataset.s; renderGraf(); });
+  box.append(sc);
+
+  // o que está travado agora (rank C e seladas não são cobradas por adiamento)
+  const canc = canceladas();
+  const trav = (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'aberta' && !canc.has(t.id)).map(withOv)
+    .map(t => ({ n: t.tarefa, p: t.prioridade, v: parseInt(t.adiamentos, 10) || 0 })).filter(t => t.p && cobra(t.p) && t.v).sort((a, b) => b.v - a.v).slice(0, 5);
+  if (trav.length) box.insertAdjacentHTML('beforeend', `<div class="k graf"><h3>Mais adiadas, ainda abertas</h3><p class="graf-u">vezes que cada uma foi adiada, até hoje</p>
+    <ul class="graf-h">${trav.map(t => `<li><span>${esc(t.n)}</span><div><i style="width:${Math.round(t.v / trav[0].v * 100)}%"></i><b>${t.v}</b></div></li>`).join('')}</ul></div>`);
+
+  // objetivos: a resposta de domingo daquela semana
+  const objs = objetivos().map(o => ({ o, r: objHist(o.id).find(x => x.data === s.datas[6] && x.v in OBJ_RESP) })).filter(({ o, r }) => r || (objAtivo(o) && objHist(o.id).some(x => x.v === 'meta' && x.data < s.datas[6])));
+  if (objs.length) box.insertAdjacentHTML('beforeend', `<div class="k graf"><h3>Objetivos na semana</h3><p class="graf-u">${objs.some(x => x.r) ? 'sua resposta de domingo' : s.datas[6] >= hoje ? 'a pergunta aparece no domingo, no Hoje' : 'sem resposta nesta semana'}</p>
+    <ul class="graf-o">${objs.filter(() => objs.some(x => x.r)).map(({ o, r }) => `<li><span>${esc(objTitulo(o))}</span>${r ? `<b style="--c:${OBJ_RESP[r.v][2]}">${OBJ_RESP[r.v][0]} ${OBJ_RESP[r.v][1]}</b>` : '<b class="nd">—</b>'}</li>`).join('')}</ul></div>`);
 }
 
 /* ---------- Inbox ---------- */
@@ -1707,7 +1691,7 @@ function setupTabs() {
     if (v === 'pend') { renderPend(); loadTasks().then(renderPend); }
     if (v === 'estudo') { renderEst(); loadCron(); }
     if (v === 'obj') { renderObj(); loadTasks().then(renderObj); }
-    if (v === 'hist') { renderHist(); loadHist().then(renderHist); }
+    if (v === 'graf') { grafSem = null; renderGraf(); sync(); }
     if (v === 'ajustes') { const c = api.cfg(); $('#setUrl').value = c.url || ''; $('#setToken').value = c.token || ''; renderSettings(); }
     window.scrollTo({ top: 0 });
   });
@@ -1721,7 +1705,7 @@ async function renderNet() {
   else b.classList.add('hidden');
 }
 
-function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); renderObj(); renderEst(); }
+function renderAll() { renderToday(); renderRecent(); renderSettings(); renderNet(); renderPend(); renderObj(); renderEst(); renderGraf(); }
 
 /* ---------- Utilidades ---------- */
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -1758,6 +1742,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'sync') sync(); });
 }
 
+localStorage.removeItem('prio.hist'); // cache da antiga aba História
 setupTabs();
 setupInbox();
 setupSettings();
