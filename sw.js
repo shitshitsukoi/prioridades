@@ -1,6 +1,6 @@
 /* Service worker: app funciona offline (shell em cache). Dados da API nunca vão pro cache aqui;
  * o app guarda o último plano no localStorage e a fila no IndexedDB. */
-const CACHE = 'prioridades-v2.17.2';
+const CACHE = 'prioridades-v2.17.3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'estudo.json', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/badge-96.png',
   'chars/ryo.webp', 'chars/nara.webp', 'chars/boru.webp', 'chars/vik.webp', 'chars/duque.webp', 'chars/furia.webp',
