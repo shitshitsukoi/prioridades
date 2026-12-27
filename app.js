@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.4';
+const VERSION = '2.17.5';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,7 +1129,7 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca
+ *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
@@ -1159,10 +1159,11 @@ function estMarcar(id, feito, nome, data = todayIso()) {
 }
 /** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
+  const s = { tema: {}, sub: {}, q: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
+    if (tipo === 'sub') (s.sub[ref] ||= {})[n] = data;
     if (tipo === 'q') (s.q[ref] ||= []).push({ data, n: +n, id });
     if (tipo === 'anki') s.anki.add(data);
     if (tipo === 'folga') { s.folgas.add(data); extras.add(data); }
@@ -1264,6 +1265,20 @@ function estTema(u, feito) {
   enqueue({ type: feito ? 'done' : 'undo', id: m.id, data: hoje, tarefa: m.tarefa, prioridade: m.prioridade });
 }
 
+/** Toque num subtema. Com todos marcados o tema fecha; desmarcar um reabre o tema e os outros continuam marcados.
+ * "Estudei tudo" não grava subtema por subtema: tema feito já mostra todos marcados. O último toque grava só o tema,
+ * então o DESFAZER volta pro que estava antes dele. */
+function estSub(u, nome) {
+  const c = estEstado(estCron()), marcas = c.sub[u.d] || {}, fechado = !!c.tema[u.d];
+  const marca = (n, feito, data) => estMarcar(`${EST}sub|${u.d}|${n}`, feito, `${estTitulo(u)}: ${n}`, data);
+  const apaga = () => store.get('prio.estLog', []).filter(x => x.id === `${EST}sub|${u.d}|${nome}`).forEach(x => marca(nome, false, x.data));
+  const faltam = u.s.map(x => x[0]).filter(n => n !== nome && !marcas[n]);
+  if (fechado) { faltam.forEach(n => marca(n, true)); apaga(); estTema(u, false); }
+  else if (marcas[nome]) apaga();
+  else if (faltam.length) marca(nome, true);
+  else estTema(u, true);
+}
+
 /** Quadro da estrela: confirma o uso de 1 folga guardada hoje. Nada é gasto só por abrir. */
 function estAbrirFolga(c, s, us, feitos) {
   const hoje = todayIso(), dlg = $('#estFolga'), est = $('#estStar'), pode = us.length && !feitos.length && !s.trocas.has(hoje);
@@ -1305,10 +1320,10 @@ function renderEst() {
   const mostra = [...us, ...feitos].sort((a, b) => c.dias.indexOf(a) - c.dias.indexOf(b));
   card.className = 'k est-tema' + (feitos.length && !us.length ? ' ok' : '');
   const quadros = mostra.flatMap(x => { const ar = c.dias.filter(y => y.a === x.a && !fora.includes(y));
-    return estQuadros(x).map((q, i, qs) => ({ ...q, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
+    return estQuadros(x).map((q, i, qs) => ({ ...q, u: x, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
   card.innerHTML = quadros.length
     ? `<div class="est-h"><small>${!us.length ? '✓ ESTUDO FEITO' : feitos.length ? `✓ ${feitos.length} FEITO · FALTA 1` : `${us.length > 1 ? '2 TEMAS' : 'TEMA'} DE HOJE · ${esc(min)} MIN`}</small></div>
-      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map((q, i) => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x]) => `<li${x ? ' class="cai"' : ''}><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : 'edital'}</b></li>`).join('')}</ul>` : ''}${quadros.length > 1 ? `<span class="est-c">${q.feito && us.length ? '✓ ' : ''}TEMA ${i + 1} DE ${quadros.length}</span>` : ''}</section>`).join('')}</div>`
+      <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map((q, i) => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x], j) => { const ok = q.feito || !!s.sub[q.u.d]?.[n]; return `<li${x ? ' class="cai"' : ''}><button type="button" aria-pressed="${ok}" data-q="${i}" data-j="${j}"><i>${ok ? '✓' : ''}</i><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : 'edital'}</b></button></li>`; }).join('')}</ul>` : ''}${quadros.length > 1 ? `<span class="est-c">${q.feito && us.length ? '✓ ' : ''}TEMA ${i + 1} DE ${quadros.length}</span>` : ''}</section>`).join('')}</div>`
       + (quadros.length > 1 ? `<div class="est-dots">${quadros.map((q, i) => `<button type="button" aria-label="Ver ${esc(q.t)}"${i ? '' : ' class="on"'}></button>`).join('')}</div>` : '')
     : `<img src="${CHAR.nara}" alt=""><div class="est-t"><small>${folga ? 'FOLGA' : hoje < c.inicio ? 'ANTES DO INÍCIO' : 'EM DIA'}</small><h3>${folga ? 'Hoje é descanso' : hoje < c.inicio ? 'Sem tema novo hoje' : 'Todos os temas feitos'}</h3>${prox[0] ? `<em>Próximo, ${diaSem(prox[0])} ${fmtDate(prox[0])}: ${esc(dia[prox[0]].map(estTitulo).join(' + '))}</em>` : ''}</div>`;
   const bts = document.createElement('div');
@@ -1355,6 +1370,7 @@ function renderEst() {
     estListaNova = false;
     card.append(lst);
   } else { estLista = false; estListaNova = true; }
+  $$('.est-s button', card).forEach(b => { b.onclick = () => { const q = quadros[b.dataset.q]; estSub(q.u, q.subs[b.dataset.j][0]); }; });
   box.append(card);
   const gal = $('.est-g', card), dots = $$('.est-dots button', card);
   if (dots.length) {

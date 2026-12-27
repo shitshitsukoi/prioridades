@@ -460,7 +460,11 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-g img { float: right; width: 84px; height: 84px; object-fit: cover; border: 2.5px solid var(--ink); margin: 0 0 6px 10px; }
 .est-t p { margin: 6px 0 0; font: 600 .86rem/1.4 Inter; }
 .est-s { clear: both; list-style: none; margin: 0; padding: 8px 0 0; }
-.est-s li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1.5px solid rgba(20,17,15,.2); font: 600 .86rem/1.3 Inter; }
+.est-s li { border-top: 1.5px solid rgba(20,17,15,.2); }
+.est-s button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; background: none; color: var(--ink); text-align: left; font: 600 .86rem/1.3 Inter; cursor: pointer; }
+.est-s span { flex: 1; min-width: 0; }
+.est-s i { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border: 2.5px solid var(--ink); background: #fff; font: 900 .85rem/1 Inter; font-style: normal; }
+.est-s [aria-pressed="true"] i { background: var(--a); }
 .est-s b { flex: none; font: 700 .74rem Inter; }
 .est-s .cai { font-weight: 800; }
 .est-s .cai b { background: var(--b); color: #fff; padding: 2px 6px; font-weight: 800; }
