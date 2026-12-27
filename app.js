@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.10';
+const VERSION = '2.17.11';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1224,7 +1224,7 @@ function estPlano(c, s, hoje) {
 }
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
 function estQuestoes(c, s, hoje, plano) {
-  const temas = [...c.previos.map(t => ({ ...t, sd: c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && c.baseEstudada) })))];
+  const temas = [...c.previos.map(t => ({ ...t, sd: c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && (u.visto || c.baseEstudada)) })))];
   const feitas = [], pend = [];
   let usado = 0;
   temas.forEach((t, ord) => {
