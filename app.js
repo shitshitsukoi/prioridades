@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.14';
+const VERSION = '2.17.15';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1134,7 +1134,7 @@ function setupObj() {
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
 const EST = 'R-est|';
-const EST_DOSE = [5, 3, 3, 3], EST_OFS = [0, 2, 6, 13], EST_GAP = [0, 2, 4, 7]; // questões por tema: no dia seguinte e nos dias 3, 7 e 14
+const EST_DOSE = [5, 5, 3, 3], EST_OFS = [0, 2, 6, 13], EST_GAP = [0, 2, 4, 7]; // questões por tema: 5 no dia seguinte e no dia 3, 3 nos dias 7 e 14
 const estCron = () => store.get('prio.cron');
 async function loadCron() {
   try { const r = await fetch('estudo.json'); if (r.ok) { store.set('prio.cron', await r.json()); renderEst(); } } catch (e) { console.warn(e); }
