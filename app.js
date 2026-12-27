@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.17.5';
+const VERSION = '2.17.6';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1199,7 +1199,9 @@ function estPlano(c, s, hoje) {
   while (revisao.length > livres.length) { const u = pior(revisao); fora.push(u); tira(revisao, u); }
   const corpo = livres.slice(0, livres.length - revisao.length), dia = {};
   // SUS só entra a partir de `sus`. Antes disso, sem outro tema pra juntar, ele fica sozinho.
-  const pode = (lista, d) => lista.filter(u => u.a !== 'SUS' || d >= c.sus);
+  // `pausas`: matéria fora da fila de `de` até a véspera de `ate`
+  const pausado = (u, d) => (c.pausas || []).some(p => u.a === p.a && d >= p.de && d < p.ate);
+  const pode = (lista, d) => lista.filter(u => (u.a !== 'SUS' || d >= c.sus) && !pausado(u, d));
   const montar = () => {
     const resta = [...fila], dias = [];
     // já fez um dos dois de hoje: o par continua valendo pra hoje
