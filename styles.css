@@ -488,10 +488,11 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-adia input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .est-adia p { flex: 1 0 100%; margin: 2px 0 0; font: 600 .76rem/1.4 Inter; }
 .est-adia p button, .est-volta { margin-left: 6px; border: 2px solid var(--ink); background: var(--a); font: 900 .66rem Inter; padding: 5px 8px; color: var(--ink); }
-.est-prog { clear: both; margin-top: 12px; padding: 10px; border: 2px dashed var(--ink); background: #fff; }
-.est-prog p { margin: 0 0 8px; font: 600 .84rem/1.4 Inter; }
-.est-prog p small { display: block; font: 600 .74rem Inter; opacity: .7; }
-.est-prog .est-b { padding-top: 8px; }
+.est-mod { clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 2px dashed var(--ink); }
+.est-mod > small { flex: 1; font: 700 .74rem Inter; opacity: .7; }
+.est-mod > button { min-height: 36px; border: 2px solid var(--ink); background: #fff; font: 900 .72rem Inter; padding: 4px 12px; color: var(--ink); }
+.est-mod > button[aria-pressed="true"] { background: var(--a); }
+.est-mod p { flex: 1 0 100%; margin: 0; font: 600 .74rem Inter; }
 .est-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .est-chips button { min-height: 36px; border: 2px solid var(--ink); background: var(--paper); font: 700 .74rem/1.25 Inter; padding: 6px 9px; text-align: left; color: var(--ink); }
 .est-chips button[aria-pressed="true"] { background: var(--a); }
