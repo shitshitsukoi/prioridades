@@ -467,6 +467,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-s [aria-pressed="true"] i { background: var(--a); }
 .est-s b { flex: none; font: 700 .74rem Inter; }
 .est-s .cai { font-weight: 800; }
+.est-s span small { display: block; font: 600 .68rem Inter; opacity: .55; }
 .est-s .cai b { background: var(--b); color: #fff; padding: 2px 6px; font-weight: 800; }
 .est-c { display: inline-block; margin-top: 8px; padding: 3px 7px; background: var(--ink); color: var(--a); font: 800 .66rem "JetBrains Mono", monospace; letter-spacing: 1px; }
 .est-dots { clear: both; display: flex; justify-content: center; gap: 2px; padding-top: 6px; }
