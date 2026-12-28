@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.18.0';
+const VERSION = '2.18.1';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1271,7 +1271,7 @@ const estQuadros = u => u.s ? [{ t: maiuscula(u.t), subs: u.s }]
   : estPartes(u.t).map(({ t, n }) => { const m = t.match(/^(?:Edital|só uma leitura rápida): (.*)$/i);
     return m ? { t: 'Do edital', nota: maiuscula(m[1]) } : { t: maiuscula(t), nota: n ? `Caiu ${n}x nas últimas 5 provas` : '' }; });
 const estSubs = u => (u.s || []).map(x => x[0]).join(', ');
-const estTudo = u => u.s ? maiuscula(u.t) : estPartes(u.t).map(p => maiuscula(p.t)).join(' · ');
+const estTudo = u => (u.s ? maiuscula(u.t) : estPartes(u.t).map(p => maiuscula(p.t)).join(' · ')) + (u.aula ? ' (com aula)' : '');
 const estTitulo = u => u.s ? maiuscula(u.t) : maiuscula(estPartes(u.t)[0].t.replace(/^Edital: /, ''));
 
 /** Tema feito também fecha o "Estudo SUSEME" do Hoje, pra não marcar duas vezes. */
@@ -1342,7 +1342,7 @@ function renderEst() {
   const mostra = [...us, ...feitos].sort((a, b) => c.dias.indexOf(a) - c.dias.indexOf(b));
   card.className = 'k est-tema' + (feitos.length && !us.length ? ' ok' : '');
   const quadros = mostra.flatMap(x => { const ar = c.dias.filter(y => y.a === x.a && !fora.includes(y));
-    return estQuadros(x).map((q, i, qs) => ({ ...q, u: x, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
+    return estQuadros(x).map((q, i, qs) => ({ ...q, u: x, topo: estArea(x) + (x.aula ? ' · com aula' : '') + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
   card.innerHTML = quadros.length
     ? `<div class="est-h"><small>${!us.length ? '✓ ESTUDO FEITO' : feitos.length ? `✓ ${feitos.length} FEITO · FALTA 1` : `${us.length > 1 ? '2 TEMAS' : 'TEMA'} DE HOJE · ${esc(min)} MIN`}</small></div>
       <div class="est-g" tabindex="0" role="group" aria-label="Temas de hoje, passe para o lado">${quadros.map((q, i) => `<section class="est-t"><img src="${CHAR.nara}" alt=""><em>${esc(q.topo)}</em><h3>${esc(q.t)}</h3>${q.nota ? `<p>${esc(q.nota)}</p>` : ''}${q.subs ? `<ul class="est-s">${q.subs.map(([n, x, extra], j) => { const ok = q.feito || !!s.sub[q.u.d]?.[n]; return `<li${x ? ' class="cai"' : ''}><button type="button" aria-pressed="${ok}" data-q="${i}" data-j="${j}"><i>${ok ? '✓' : ''}</i><span>${esc(n)}</span><b>${x ? `caiu ${x}x` : extra || 'edital'}</b></button></li>`; }).join('')}</ul>` : ''}${quadros.length > 1 ? `<span class="est-c">${q.feito && us.length ? '✓ ' : ''}TEMA ${i + 1} DE ${quadros.length}</span>` : ''}</section>`).join('')}</div>`
