@@ -362,7 +362,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .tabbar .add { margin-left: 2px; margin-right: 2px; }
 
 /* v2.6: desfazer no aviso, feitas hoje, todo dia */
-.toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; text-align: left; }
+.toast.act { width: max-content; max-width: calc(100% - 32px); pointer-events: auto; display: flex; align-items: center; gap: 12px; text-align: left; }
 .toast button { flex: none; background: var(--a); color: var(--ink); border: 2px solid #fff; font: 900 .7rem Inter; letter-spacing: 1px; padding: 6px 9px; }
 .prow.feita b { text-decoration: line-through; opacity: .6; }
 .prow .mini { margin-left: 0; flex: none; }
@@ -479,6 +479,15 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-r { cursor: pointer; min-height: 52px; }
 .est-r .ck { font: 900 1rem/1 Inter; padding: 0; }
 .est-r.feita .ck { background: var(--c); }
+.est-r.adiavel .ck { position: relative; }
+.est-r.adiavel .ck::after { content: ""; position: absolute; inset: -14px; } /* caixinha com área de toque maior: o resto da linha abre a faixa */
+.est-adia { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; padding: 6px; border: 2px dashed var(--ink); background: #fff; }
+.est-adia > button, .est-adia > label { flex: 1 1 0; min-width: 64px; min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px solid var(--ink); background: var(--paper); font: 800 .72rem Inter; color: var(--ink); cursor: pointer; position: relative; }
+.est-adia button small { font: 600 .66rem "JetBrains Mono", monospace; opacity: .7; }
+.est-adia button:disabled { opacity: .4; }
+.est-adia input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.est-adia p { flex: 1 0 100%; margin: 2px 0 0; font: 600 .76rem/1.4 Inter; }
+.est-adia p button, .est-volta { margin-left: 6px; border: 2px solid var(--ink); background: var(--a); font: 900 .66rem Inter; padding: 5px 8px; color: var(--ink); }
 .est-d { margin-top: 12px; margin-bottom: 0; }
 .est-d summary { padding: 6px 0; }
 .est-p { list-style: none; margin: 6px 0 0; padding: 0; }
