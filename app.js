@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.29.0';
+const VERSION = '2.30.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1266,9 +1266,12 @@ function estQuestoes(c, s, hoje, plano) {
   const nota = x => x.t.w * (x.k ? .6 : 1);
   pend.sort((a, b) => b.marcado - a.marcado || nota(b) - nota(a) || a.quando.localeCompare(b.quando) || a.ord - b.ord);
   let cabe = c.tetoQuestoes - usado;
-  // `ritmo` blocos no dia (um antes e um depois do tema); o que ele mesmo adiou pra hoje entra a mais
+  // `ritmo` blocos no dia (um antes e um depois do tema) pra tema novo; o que ele mesmo adiou pra hoje entra a mais
   const ritmo = c.ritmo || 2, hojeQ = [];
-  pend.forEach(x => { if (x.n <= cabe && (x.marcado || feitas.filter(x => !x.opcional).length + hojeQ.length < ritmo)) { cabe -= x.n; hojeQ.push(x); } });
+  const poe = x => { cabe -= x.n; hojeQ.push(x); };
+  // revisão volta na data, mesmo caindo pouco (serve pra residência): passa dos blocos, até o teto. Tema novo só entra enquanto houver bloco.
+  pend.forEach(x => { if (x.k && x.n <= cabe) poe(x); });
+  pend.forEach(x => { if (!x.k && x.n <= cabe && (x.marcado || feitas.filter(y => !y.opcional).length + hojeQ.length < ritmo)) poe(x); });
   // Todo dia de estudo tem questão: se nada venceu, uma revisão vem adiantada.
   if (!feitas.length && !hojeQ.length && !pedidas.length) {
     const x = depois.filter(x => x.adiantavel && x.n <= cabe).sort((a, b) => a.quando.localeCompare(b.quando) || b.t.w - a.t.w || a.ord - b.ord)[0];
@@ -1636,7 +1639,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}${(c.extras || []).filter(x => !s.extra[x.id] && estDiaExtra(s, x) === d).map(x => `<br><b>Aula extra</b>: ${esc(x.t)}`).join('')}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Revisão volta na data, mesmo de assunto que cai pouco, e pode passar dos 2 blocos até o teto. Tema novo entra enquanto houver bloco, o que mais cai primeiro.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
