@@ -590,3 +590,5 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-mod > details { flex: 1 0 100%; }
 .est-mod > details summary { font: 700 .74rem Inter; padding: 4px 0; cursor: pointer; }
 .est-mod > details .est-chips { padding-top: 6px; }
+.est-mod > small { flex: 1 0 100%; }
+.est-mod > details { order: 1; }

@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.25.1';
+const VERSION = '2.25.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1436,10 +1436,8 @@ function renderEst() {
     const el = quadroEls[quadros.findIndex(q => q.u === u)];
     if (!el || u.a === 'Revisão final') return;
     const m = document.createElement('div'); m.className = 'est-mod';
-    m.innerHTML = '<small>Como estudar</small>';
+    m.innerHTML = '<small>Questões primeiro. Aula é opcional, revise no Anki.</small>';
     const chave = (nome, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.textContent = (on ? '✓ ' : '+ ') + nome; b.onclick = fn; m.append(b); };
-    const aula = estTemAula(s, u);
-    chave('Aula', aula, () => estMarcar(`${EST}aula|${u.d}|${aula ? 'n' : 's'}`, true, `${aula ? 'sem' : 'com'} aula: ${estTitulo(u)}`));
     if (!u.qa && u.e.length) { // o que já estava estudado segue com questões como antes
       const on = u.e.some(t => s.prog[t.i] !== false);
       chave('Questões', on, () => u.e.forEach(t => estProgramar(t, !on)));
@@ -1450,6 +1448,8 @@ function renderEst() {
         d.append(estChips(s, u.e)); m.append(d);
       }
     }
+    const aula = estTemAula(s, u);
+    chave('Aula', aula, () => estMarcar(`${EST}aula|${u.d}|${aula ? 'n' : 's'}`, true, `${aula ? 'sem' : 'com'} aula: ${estTitulo(u)}`));
     el.append(m);
   });
   box.append(card);
@@ -1576,7 +1576,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}${(c.extras || []).filter(x => !s.extra[x.id] && estDiaExtra(s, x) === d).map(x => `<br><b>Aula extra</b>: ${esc(x.t)}`).join('')}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Aula vem ligada, menos em Infecto, Pediatria e SUS (material didático).<br>Tema fechado entra nas questões sozinho; desligue a chave Questões no card (ou em QUESTÕES POR TEMA) se não quiser.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Aula é opcional: não ver não atrasa nada, e o tema fecha do mesmo jeito (revise no Anki). Vem ligada menos em Infecto, Pediatria e SUS.<br>Tema fechado entra nas questões sozinho; desligue a chave Questões no card (ou em QUESTÕES POR TEMA) se não quiser.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
