@@ -4,7 +4,7 @@
  "prova": "2027-02-15",
  "provaOficial": false,
  "sus": "2027-01-15",
- "tetoQuestoes": 55,
+ "tetoQuestoes": 60,
  "pausas": [{"a": "GO", "de": "2026-12-28", "ate": "2027-01-11"}, {"a": "SUS", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "GO", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "Dermato e Onco", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "Hemato e Reumato", "de": "2027-01-22", "ate": "2027-01-23"}],
  "baseEstudada": "2026-12-22",
  "semQuestoes": [],
