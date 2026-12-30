@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.28.1';
+const VERSION = '2.28.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1578,7 +1578,7 @@ function renderEst() {
       box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">Q</span><h2>${titulo}</h2><span class="count">${soma(lote.filter(x => x.ok))}/${soma(lote)}</span></div>${sub ? `<p class="sec-sub">${sub}</p>` : ''}`);
       const ul = document.createElement('div'); ul.className = 'plist';
       lote.forEach(x => {
-        const row = linha(x.t.n.trim(), `${x.n} questões · ${x.extra ? 'rodada extra' : x.k ? 'revisão' : 'tema novo'}${x.opcional ? ' · opcional' : ''}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
+        const row = linha(x.t.n.trim(), `${!x.ok && x.k ? 'Antes: Anki dos erros · ' : ''}${x.n} questões · ${x.extra ? 'rodada extra' : x.k ? 'revisão' : 'tema novo'}${x.opcional ? ' · opcional' : ''}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
           if (!x.ok && !x.opcional && !e.target.closest('.ck')) { estAdiando = estAdiando === x.t.i ? '' : x.t.i; renderEst(); return; } // caixinha marca; o resto abre a faixa
           if (x.ok && !confirm(`Desmarcar ${nomeQ(x)}?`)) return; // a linha inteira é tocável: sem perguntar, um toque sem querer apagava
           estMarcar(x.id, !x.ok, nomeQ(x));
@@ -1614,7 +1614,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}${(c.extras || []).filter(x => !s.extra[x.id] && estDiaExtra(s, x) === d).map(x => `<br><b>Aula extra</b>: ${esc(x.t)}`).join('')}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
