@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.21.1';
+const VERSION = '2.21.2';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
