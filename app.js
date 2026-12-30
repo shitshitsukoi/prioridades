@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.25.5';
+const VERSION = '2.26.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,7 +1129,7 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>
+ *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|dom|<id da revisão>
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
@@ -1165,7 +1165,7 @@ function estMarcar(id, feito, nome, data = todayIso()) {
 }
 /** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
+  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, dom: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
@@ -1175,6 +1175,7 @@ function estEstado(c) {
     if (tipo === 'prog' && n !== 'n') s.prog[ref] = n === 's'; // ligou (`|s`) ou desligou (`|x`) as questões do assunto; o padrão é ligado (`|n` antigo não vale)
     if (tipo === 'aula') s.aula[ref] = n === 's'; // ligou ou desligou a aula do tema (`R-est|aula|<data do tema>|s` ou `|n`)
     if (tipo === 'extra') s.extra[ref] = data; // aula extra vista (`R-est|extra|<id>`, ids em `extras` no estudo.json)
+    if (tipo === 'dom') s.dom[ref] = data; // teoria no Anki que ele marcou como 100% dominada (`revisoes` no estudo.json)
     if (tipo === 'anki') s.anki.add(data);
     if (tipo === 'folga') { s.folgas.add(data); extras.add(data); }
     if (tipo === 'troca') s.trocas.add(data);
@@ -1494,6 +1495,15 @@ function renderEst() {
       if (ok && !confirm(`Desmarcar ${n}?`)) return;
       estSub(uo, n);
     }, 'var(--b)'));
+  });
+  // teoria no Anki sem número de vezes: fica aqui, sem cobrança, até ele dizer que dominou
+  (c.revisoes || []).forEach(x => {
+    const ok = s.dom[x.id] === hoje;
+    if (!ok && (folga || s.dom[x.id] || x.desde > hoje)) return;
+    lista.append(linha(x.t, ok ? 'Dominado 100%' : 'Teoria no Anki · marque só quando dominar 100%', ok, () => {
+      if (!confirm(ok ? `Voltar a revisar ${x.t}?` : `${x.t}: dominou 100%? Ele sai da lista.`)) return;
+      estMarcar(`${EST}dom|${x.id}`, !ok, `dominado: ${x.t}`);
+    }, 'var(--sky)'));
   });
   if (lista.children.length) box.append(lista);
   if (!folga || s.anki.has(hoje)) {
