@@ -594,6 +594,6 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-mod > details { order: 1; }
 .est-nota { flex-wrap: wrap; cursor: default; }
 .est-nota .pt { flex: 1 0 100%; }
-.est-n { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; width: 100%; margin-top: 8px; }
-.est-n button { min-height: 34px; padding: 0; font: 700 .8rem Inter; border: 2px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
-.est-n button[aria-pressed=true] { background: var(--sky); }
+.est-notas { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; width: 100%; margin-top: 8px; }
+.est-notas button { min-height: 34px; padding: 0; font: 700 .8rem Inter; border: 2px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.est-notas button[aria-pressed=true] { background: var(--sky); }
