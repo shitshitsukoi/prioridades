@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.31.0';
+const VERSION = '2.32.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1642,18 +1642,15 @@ function renderEst() {
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
   det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Revisão volta na data, mesmo de assunto que cai pouco, e pode passar dos 2 blocos até o teto. Tema novo entra enquanto houver bloco, o que mais cai primeiro.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
   // tempo de estudo: ele conta no relógio dele e aqui só digita o total do dia, no topo da aba
-  const seg = addDias(hoje, -((new Date(hoje + 'T12:00').getDay() + 6) % 7));
-  const semana = Object.entries(s.min).reduce((a, [d, m]) => a + (d >= seg && d <= hoje ? m : 0), 0);
-  const horas = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
   const tempo = document.createElement('form');
   tempo.className = 'k est-tempo';
-  tempo.innerHTML = `<p><b>Hoje ${horas(s.min[hoje] || 0)}</b><small>Semana ${horas(semana)}</small></p><input name="m" type="number" inputmode="numeric" min="0" max="1440" placeholder="min de hoje" aria-label="Minutos estudados hoje, total" required><button>SALVAR</button>`;
+  tempo.innerHTML = `<p><b>${s.min[hoje] === undefined ? 'Tempo de hoje' : 'Hoje ' + estHoras(s.min[hoje])}</b></p><input name="m" type="number" inputmode="numeric" min="0" max="1440" placeholder="minutos" aria-label="Minutos estudados hoje, total" required><button>SALVAR</button>`;
   tempo.onsubmit = e => {
     e.preventDefault();
     const m = Math.round(+tempo.m.value);
     if (!(m >= 0 && m <= 1440)) return toast('Minutos do dia: de 0 a 1440.');
-    estMarcar(`${EST}min|${m}`, true, `${horas(m)} estudadas`);
-    toast(`Hoje: ${horas(m)}.`);
+    estMarcar(`${EST}min|${m}`, true, `${estHoras(m)} estudadas`);
+    toast(`Hoje: ${estHoras(m)}.`);
   };
   box.prepend(tempo);
 }
@@ -1669,6 +1666,7 @@ const GRAF_LINHAS = [ // [nome, valor do dia, máximo por dia]
   ['Rank S todo', d => +!!d.s, 1],
   ['Dia fechado', d => +!!d.ids?.['R-fechamento'], 1],
 ];
+const estHoras = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 const GRAF_SEMANAS = 8;
 const segunda = iso => addDias(iso, -((new Date(iso + 'T12:00').getDay() + 6) % 7));
 const ehTarefa = id => !/^(R-|agenda-|plano-)/.test(id);
@@ -1680,6 +1678,7 @@ function grafSemana(seg) {
   const feitas = new Set(dias.flatMap(d => Object.keys(d.ids || {}).filter(ehTarefa)));
   return {
     seg, datas, dias, feitas: [...feitas],
+    min: (m => datas.map(d => m[d]))(estCron() ? estEstado(estCron()).min : {}), // minutos que ele digitou; sem registro fica indefinido
     linhas: GRAF_LINHAS.map(([nome, val, max]) => { const v = dias.map(val); return { nome, max, v, total: v.reduce((a, b) => a + b, 0) }; }),
     adiadas: dias.reduce((n, d) => n + Object.keys(d.ad || {}).length, 0),
     canceladas: (store.get('prio.tasks')?.tarefas || []).filter(t => t.status === 'cancelada' && datas.includes(String(t.atualizada_em).slice(0, 10))).length,
@@ -1694,6 +1693,7 @@ const GRAF_MED = {
   'ÁGUA': s => [s.linhas[3].total, 14, 'garrafas de 1,5 L'],
   TAREFAS: s => [s.feitas.length, 0, 'tarefas feitas'],
   XP: s => [s.xp, 0, 'XP'],
+  TEMPO: s => [Math.round(s.min.reduce((a, m) => a + (m || 0), 0) / 6) / 10, 0, 'horas de estudo'],
 };
 
 function renderGraf() {
@@ -1724,6 +1724,11 @@ function renderGraf() {
     <div class="graf-leg"><span><i class="on">✓</i>feito</span><span><i class="meio">½</i>1 garrafa</span><span><i></i>não feito</span>${s.datas.some(d => usadas.has(d)) ? '<span><i class="folga">★</i>folga usada</span>' : ''}${grafSem === atual ? '<span><i class="hj"></i>hoje</span>' : ''}</div>`;
   $$('.graf-nav button', card).forEach(b => b.onclick = () => { grafSem = addDias(grafSem, +b.dataset.n); renderGraf(); });
   box.append(card);
+
+  // tempo de estudo por dia; dia sem registro fica sem barra, não conta como zero
+  const tetoMin = Math.max(1, ...s.min.map(m => m || 0));
+  box.insertAdjacentHTML('beforeend', `<div class="k graf graf-tempo"><h3>Tempo de estudo</h3><p class="graf-u">horas por dia · — é dia sem registro</p>
+    <div class="graf-b">${s.min.map((m, i) => `<div aria-label="${fmtDate(s.datas[i])}: ${m === undefined ? 'sem registro' : estHoras(m)}"><span class="col"><b>${m === undefined ? '—' : estHoras(m)}</b><i class="${s.datas[i] === hoje ? 'and' : ''}" style="height:${m === undefined ? 0 : Math.round(m / tetoMin * 100)}px"></i></span><small>${'STQQSSD'[i]} ${+s.datas[i].slice(8)}</small></div>`).join('')}</div></div>`);
 
   // números da semana
   const nums = [['Tarefas feitas', s.feitas.length, ant?.feitas.length], ['Adiamentos', s.adiadas, ant?.adiadas], ['Canceladas', s.canceladas, ant?.canceladas], ['XP', s.xp, ant?.xp]];
