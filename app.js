@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.25.2';
+const VERSION = '2.25.5';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1234,7 +1234,7 @@ function estPlano(c, s, hoje) {
 }
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
 function estQuestoes(c, s, hoje, plano) {
-  const temas = [...c.previos.map(t => ({ ...t, sd: t.desde || c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && (u.visto || c.baseEstudada)), off: !u.qa && s.prog?.[t.i] === false })))];
+  const temas = [...c.previos.map(t => ({ ...t, sd: t.desde || c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && (u.visto || c.baseEstudada)), off: !u.qa && !estLigada(s, u, t) })))];
   const feitas = [], pend = [], depois = [];
   let usado = 0;
   temas.forEach((t, ord) => {
@@ -1285,13 +1285,15 @@ function estDiaUtil(c, s, d) {
 }
 /** Aula ligada: o que ele escolheu; sem escolha, ligada em tudo menos o que ele estuda pelo material. */
 const estTemAula = (s, u) => s.aula[u.d] ?? !['Infecto', 'Pediatria', 'SUS', 'Revisão final'].includes(u.a);
+/** Questões do assunto: o que ele tocou; sem toque, só em tema com aula (o que é só pelo material, `mat`, fica no Anki). */
+const estLigada = (s, u, t) => s.prog?.[t.i] ?? (!t.mat && estTemAula(s, u));
 const estProgramar = (t, sim) => estMarcar(`${EST}prog|${t.i}|${sim ? 's' : 'x'}`, true, `${sim ? 'programar' : 'não programar'} questões de ${t.n.trim()}`);
 /** Um botão por assunto: marcado = as questões dele entram no ciclo. */
 function estChips(s, temas) {
   const d = document.createElement('div');
   d.className = 'est-chips';
   temas.forEach(t => {
-    const b = document.createElement('button'), ok = s.prog[t.i] !== false;
+    const b = document.createElement('button'), ok = estLigada(s, t.u, t);
     b.type = 'button'; b.setAttribute('aria-pressed', ok); b.textContent = (ok ? '✓ ' : '') + t.n.trim();
     b.onclick = () => estProgramar(t, !ok);
     d.append(b);
@@ -1436,16 +1438,16 @@ function renderEst() {
     const el = quadroEls[quadros.findIndex(q => q.u === u)];
     if (!el || u.a === 'Revisão final') return;
     const m = document.createElement('div'); m.className = 'est-mod';
-    m.innerHTML = '<small>Questões primeiro. Aula é opcional, revise no Anki.</small>';
+    m.innerHTML = '<small>Com aula: questões do EM. Só material: Anki.</small>';
     const chave = (nome, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', on); b.textContent = (on ? '✓ ' : '+ ') + nome; b.onclick = fn; m.append(b); };
     if (!u.qa && u.e.length) { // o que já estava estudado segue com questões como antes
-      const on = u.e.some(t => s.prog[t.i] !== false);
+      const on = u.e.some(t => estLigada(s, u, t));
       chave('Questões', on, () => u.e.forEach(t => estProgramar(t, !on)));
       if (u.e.length > 1) { // escolher por assunto fica recolhido
         const d = document.createElement('details');
         d.dataset.k = 'as-' + u.d; d.open = aberto.has(d.dataset.k);
         d.innerHTML = '<summary>Escolher assuntos</summary>';
-        d.append(estChips(s, u.e)); m.append(d);
+        d.append(estChips(s, u.e.map(t => ({ ...t, u })))); m.append(d);
       }
     }
     const aula = estTemAula(s, u);
@@ -1564,7 +1566,7 @@ function renderEst() {
   const fechados = c.dias.filter(u => !u.qa && s.tema[u.d] && u.e.length);
   if (fechados.length) {
     det('prog', 'QUESTÕES POR TEMA', '<p class="small">Marcado = entra nas questões. Toque pra mudar.</p>');
-    $('details[data-k=prog]', box).append(estChips(s, fechados.flatMap(u => u.e)));
+    $('details[data-k=prog]', box).append(estChips(s, fechados.flatMap(u => u.e.map(t => ({ ...t, u })))));
   }
   const temas = [...c.previos, ...c.dias.flatMap(u => u.e)];
   const adiadas = Object.entries(s.adia).filter(([i, a]) => a.para > hoje && !(s.q[i] || []).some(l => l.data > a.em))
@@ -1576,7 +1578,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}${(c.extras || []).filter(x => !s.extra[x.id] && estDiaExtra(s, x) === d).map(x => `<br><b>Aula extra</b>: ${esc(x.t)}`).join('')}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Aula é opcional: não ver não atrasa nada, e o tema fecha do mesmo jeito (revise no Anki). Vem ligada menos em Infecto, Pediatria e SUS.<br>Tema fechado entra nas questões sozinho; desligue a chave Questões no card (ou em QUESTÕES POR TEMA) se não quiser.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Entra primeiro o que mais cai; o resto espera sem virar atraso.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
