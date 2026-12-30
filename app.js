@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.22.0';
+const VERSION = '2.23.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1136,6 +1136,9 @@ function setupObj() {
 const EST = 'R-est|';
 const EST_DOSE = 15, EST_APOS = 10, EST_MUDOU = '2026-12-30'; // questões por tema: 15 no dia seguinte e 15 dez dias depois
 /** Ciclo encerrado: duas rodadas. Quem começou na dose antiga (5/5/3/3) faz só mais uma de 15, a não ser que já tenha feito as 4. */
+const EST_MIN = 5; // revisão adiantada: ao menos 5 dias depois da última
+/** Dia sem questões: folga, ou data listada em `semQuestoes` no estudo.json. */
+const estSemQ = (c, s, d) => s.folgas.has(d) || (c.semQuestoes || []).includes(d);
 const estFechou = log => { const antigas = log.filter(l => l.data < EST_MUDOU).length; return antigas ? antigas >= 4 || log.length > antigas : log.length >= 2; };
 const estCron = () => store.get('prio.cron');
 async function loadCron() {
@@ -1231,7 +1234,7 @@ function estPlano(c, s, hoje) {
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
 function estQuestoes(c, s, hoje, plano) {
   const temas = [...c.previos.map(t => ({ ...t, sd: t.desde || c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && (u.visto || c.baseEstudada)), off: !(u.qa || s.prog?.[t.i]) })))];
-  const feitas = [], pend = [];
+  const feitas = [], pend = [], depois = [];
   let usado = 0;
   temas.forEach((t, ord) => {
     const log = s.q[t.i] || [], hj = log.find(l => l.data === hoje);
@@ -1243,14 +1246,23 @@ function estQuestoes(c, s, hoje, plano) {
     // adiado por escolha: não conta como atraso, e no dia escolhido entra na frente. Fazer depois do adiamento encerra ele.
     const a = s.adia?.[t.i], ad = a && !(log.length && log.at(-1).data > a.em) && a.para > vence ? a.para : '';
     const quando = ad || vence;
-    if (quando > hoje) return;
     const n = Math.min(EST_DOSE, resta);
-    pend.push({ t, ord, k, n, id: `${EST}q|${t.i}|${n}`, marcado: ad === hoje, novo: k === 0 && t.w > 0, peso: t.w + .35 * difDias(quando, hoje) });
+    const x = { t, ord, k, n, id: `${EST}q|${t.i}|${n}`, quando, marcado: ad === hoje, novo: k === 0 && t.w > 0, peso: t.w + .35 * difDias(quando, hoje) };
+    if (quando <= hoje) return pend.push(x);
+    // ainda não venceu: revisão que pode vir antes (nunca a que ele adiou, nem com menos de EST_MIN dias da última)
+    depois.push({ ...x, adiantavel: k > 0 && !ad && difDias(log.at(-1).data, hoje) >= EST_MIN });
   });
-  if (s.folgas.has(hoje) || hoje >= c.prova) return feitas;
+  if (estSemQ(c, s, hoje) || hoje >= c.prova) return feitas;
   pend.sort((a, b) => b.marcado - a.marcado || b.novo - a.novo || (a.novo ? b.t.w - a.t.w : b.peso - a.peso) || a.ord - b.ord);
   let cabe = c.tetoQuestoes - usado;
-  const hojeQ = pend.filter(x => x.n <= cabe && (cabe -= x.n, true));
+  // Revisões em ritmo constante (`ritmoRevisao` blocos no dia), pra não amontoar: o excedente espera. 1ª rodada e adiada entram sempre.
+  const ritmo = c.ritmoRevisao || 2, hojeQ = [];
+  pend.forEach(x => { if (x.n <= cabe && (!x.k || x.marcado || feitas.length + hojeQ.length < ritmo)) { cabe -= x.n; hojeQ.push(x); } });
+  // Todo dia de estudo tem questão: se nada venceu, uma revisão vem adiantada.
+  if (!feitas.length && !hojeQ.length) {
+    const x = depois.filter(x => x.adiantavel && x.n <= cabe).sort((a, b) => a.quando.localeCompare(b.quando) || b.t.w - a.t.w || a.ord - b.ord)[0];
+    if (x) hojeQ.push({ ...x, adiantada: true });
+  }
   return [...feitas, ...hojeQ].sort((a, b) => a.k - b.k || b.t.w - a.t.w || a.ord - b.ord); // ordem fixa: marcar não muda a linha de lugar
 }
 /** Soma das questões que o dia `para` teria se `x` fosse pra lá, supondo tudo o mais feito em dia. Serve pra avisar quando o dia já está cheio. */
@@ -1265,7 +1277,7 @@ function estCarga(c, s, hoje, x, para) {
 }
 /** Primeiro dia com questões a partir de `d` (folga não abre questões); '' se cair na prova ou depois. */
 function estDiaUtil(c, s, d) {
-  while (d < c.prova && s.folgas.has(d)) d = addDias(d, 1);
+  while (d < c.prova && estSemQ(c, s, d)) d = addDias(d, 1);
   return d < c.prova ? d : '';
 }
 /** Aula ligada: o que ele escolheu, ou o `aula` do estudo.json. */
@@ -1457,6 +1469,7 @@ function renderEst() {
     box.append(lista);
   }
   if (qs.length) {
+    const antes = box.children.length;
     const nomeQ = x => `${x.n} questões de ${x.t.n.trim()}`;
     const adiar = (x, para) => {
       const id = `${EST}adia|${x.t.i}|${para}`;
@@ -1493,7 +1506,7 @@ function renderEst() {
     };
     const tot = qs.reduce((a, x) => a + x.n, 0), fez = qs.filter(x => x.ok).reduce((a, x) => a + x.n, 0);
     box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">Q</span><h2>Questões · Estratégia</h2><span class="count">${fez}/${tot}</span></div>
-      <p class="sec-sub">Dia apertado? Pule estas, nunca o tema. Toque no nome pra passar pra outro dia.</p>`);
+      <p class="sec-sub">Primeiro as questões. Toque no nome pra passar pra outro dia.</p>`);
     const ul = document.createElement('div'); ul.className = 'plist';
     qs.forEach(x => {
       const row = linha(x.t.n.trim(), `${x.n} questões · ${x.k ? 'revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
@@ -1506,6 +1519,7 @@ function renderEst() {
       if (!x.ok && estAdiando === x.t.i) ul.append(faixa(x));
     });
     box.append(ul);
+    box.prepend(...[...box.children].slice(antes)); // as questões vêm antes do tema
   }
 
   // consulta
@@ -1526,7 +1540,7 @@ function renderEst() {
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}</span></li>`;
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Tema novo é material didático; ligue Aula ou Questões no card se quiser. As questões entram quando você fechar o tema (dá pra mudar depois em QUESTÕES POR TEMA).<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não): se nada vence no dia, uma revisão vem adiantada. Pra não amontoar, o que passar de 2 revisões espera o dia seguinte.<br>Tema novo é material didático; ligue Aula ou Questões no card se quiser. As questões entram quando você fechar o tema (dá pra mudar depois em QUESTÕES POR TEMA).<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------

@@ -7,6 +7,8 @@
  "tetoQuestoes": 55,
  "pausas": [{"a": "GO", "de": "2026-12-28", "ate": "2027-01-11"}, {"a": "SUS", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "GO", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "Dermato e Onco", "de": "2027-01-22", "ate": "2027-01-23"}, {"a": "Hemato e Reumato", "de": "2027-01-22", "ate": "2027-01-23"}],
  "baseEstudada": "2026-12-22",
+ "semQuestoes": ["2027-01-01"],
+ "ritmoRevisao": 2,
  "folgasDadas": 2,
  "folgas": ["2026-12-25", "2026-12-31", "2027-01-10", "2027-01-20", "2027-01-31", "2027-02-07", "2027-02-14"],
  "previos": [{"i": "890b60af88", "n": "Síndromes Hipertensivas da Gestação", "s": "hipertensão na gestação", "w": 6, "b": 745}, {"i": "1d43fa7e2a", "n": "Cervicites", "s": "cervicite", "w": 1, "b": 78}, {"i": "d956b2aff9", "n": "Vulvovaginites", "s": "vulvovaginite", "w": 1, "b": 428}, {"i": "d63b603e26", "n": "Cefaleias", "s": "cefaleias", "w": 4, "b": 234}, {"i": "0434fb8b5e", "n": "Anatomia, Fisiologia e Semiologia Neurológica", "s": "síndromes neurológicas", "w": 4, "b": 99, "ap": 1, "desde": "2026-12-28"}],
