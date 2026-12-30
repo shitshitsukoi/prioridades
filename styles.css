@@ -597,3 +597,7 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-notas { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; width: 100%; margin-top: 8px; }
 .est-notas button { min-height: 34px; padding: 0; font: 700 .8rem Inter; border: 2px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
 .est-notas button[aria-pressed=true] { background: var(--sky); }
+.est-ac { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px; }
+.est-ac label { flex: 1; font: 600 .75rem Inter; }
+.est-ac input { display: block; width: 100%; min-height: 40px; margin-top: 3px; padding: 0 8px; font: 700 1rem Inter; border: 2px solid currentColor; background: transparent; color: inherit; }
+.est-ac button { min-height: 40px; padding: 0 14px; font: 800 .8rem Inter; border: 2px solid currentColor; background: var(--sky); color: inherit; cursor: pointer; }

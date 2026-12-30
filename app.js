@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.28.2';
+const VERSION = '2.29.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,7 +1129,7 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|nota|<id do tema>|<0 a 10>
+ *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|nota|<id do tema>|<0 a 10>   R-est|ac|<id do tema>|<acertos do dia>
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
@@ -1151,7 +1151,7 @@ const maiuscula = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 function estLogAplicar(log, id, data, feito) {
   const i = log.findIndex(x => x.id === id && x.data === data);
-  if (feito && i >= 0 && /^R-est\|(adia|prog|aula|nota)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
+  if (feito && i >= 0 && /^R-est\|(adia|prog|aula|nota|ac)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
   else if (feito && i < 0) log.push({ id, data });
   if (!feito && i >= 0) log.splice(i, 1);
 }
@@ -1165,7 +1165,7 @@ function estMarcar(id, feito, nome, data = todayIso()) {
 }
 /** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, nota: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
+  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, nota: {}, ac: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
@@ -1175,6 +1175,7 @@ function estEstado(c) {
     if (tipo === 'prog' && n !== 'n') s.prog[ref] = n === 's'; // ligou (`|s`) ou desligou (`|x`) as questões do assunto; o padrão é ligado (`|n` antigo não vale)
     if (tipo === 'aula') s.aula[ref] = n === 's'; // ligou ou desligou a aula do tema (`R-est|aula|<data do tema>|s` ou `|n`)
     if (tipo === 'extra') s.extra[ref] = data; // aula extra vista (`R-est|extra|<id>`, ids em `extras` no estudo.json)
+    if (tipo === 'ac') (s.ac[ref] ||= {})[data] = +n; // quantas ele acertou no bloco do dia (opcional)
     if (tipo === 'nota') (s.nota[ref] ||= {})[data] = +n; // quão fácil foi a revisão no Anki, 0 a 10 (vale a última do dia)
     if (tipo === 'anki') s.anki.add(data);
     if (tipo === 'folga') { s.folgas.add(data); extras.add(data); }
@@ -1380,7 +1381,7 @@ function estAbrirFolga(c, s, us, feitos) {
   setTimeout(() => { est.classList.remove('brilha'); if (!dlg.open) dlg.showModal(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420);
 }
 
-let estAdiando = '', estQuadro = 0, estLista = false, estListaNova = true;
+let estAnotando = '', estAdiando = '', estQuadro = 0, estLista = false, estListaNova = true;
 function renderEst() {
   const box = $('#estBox'); if (!box) return;
   const c = estCron(), hoje = todayIso();
@@ -1573,19 +1574,40 @@ function renderEst() {
       const l = document.createElement('label'); l.innerHTML = 'Outro dia'; l.append(data); f.append(l);
       return f;
     };
+    // bloco feito: quantas fez e quantas acertou. Opcional: o toque na caixinha já valeu com a quantidade sugerida.
+    const anotar = x => {
+      const f = document.createElement('form'); f.className = 'est-ac';
+      const c0 = s.ac[x.t.i]?.[hoje];
+      f.innerHTML = `<label>Fiz<input name="n" type="number" inputmode="numeric" min="1" max="200" value="${x.n}" required></label><label>Acertei<input name="c" type="number" inputmode="numeric" min="0" max="200" value="${c0 ?? ''}"></label><button>SALVAR</button>`;
+      f.onsubmit = e => {
+        e.preventDefault();
+        const n = Math.round(+f.n.value), c = f.c.value === '' ? null : Math.round(+f.c.value);
+        if (!(n >= 1) || (c !== null && !(c >= 0 && c <= n))) return toast('Acertos não podem passar do número de questões.');
+        estAnotando = '';
+        const id = `${EST}q|${x.t.i}|${n}`, antigos = store.get('prio.estLog', []).filter(l => l.data === hoje && l.id.startsWith(`${EST}q|${x.t.i}|`));
+        if (c !== null) estMarcar(`${EST}ac|${x.t.i}|${c}`, true, `acertou ${c} de ${n} de ${x.t.n.trim()}`);
+        if (antigos.length !== 1 || antigos[0].id !== id) { antigos.forEach(l => estMarcar(l.id, false, nomeQ(x))); estMarcar(id, true, nomeQ({ ...x, n })); }
+        else renderEst();
+        toast(c === null ? 'Salvo.' : `Salvo: ${c} de ${n}.`);
+      };
+      return f;
+    };
     const bloco = (lote, titulo, sub) => {
       const soma = l => l.reduce((a, x) => a + x.n, 0);
       box.insertAdjacentHTML('beforeend', `<div class="sec-cap" style="--c:var(--b)"><span class="rank">Q</span><h2>${titulo}</h2><span class="count">${soma(lote.filter(x => x.ok))}/${soma(lote)}</span></div>${sub ? `<p class="sec-sub">${sub}</p>` : ''}`);
       const ul = document.createElement('div'); ul.className = 'plist';
       lote.forEach(x => {
-        const row = linha(x.t.n.trim(), `${!x.ok && x.k ? 'Antes: Anki dos erros · ' : ''}${x.n} questões · ${x.extra ? 'rodada extra' : x.k ? 'revisão' : 'tema novo'}${x.opcional ? ' · opcional' : ''}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
+        const row = linha(x.t.n.trim(), `${!x.ok && x.k ? 'Antes: Anki dos erros · ' : ''}${x.n} questões · ${x.extra ? 'rodada extra' : x.k ? 'revisão' : 'tema novo'}${x.opcional ? ' · opcional' : ''}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}${!x.ok ? '' : s.ac[x.t.i]?.[hoje] !== undefined ? ` · acertou ${s.ac[x.t.i][hoje]}` : ' · toque no nome pra anotar acertos'}`, !!x.ok, e => {
+          if (x.ok && !e.target.closest('.ck')) { estAnotando = estAnotando === x.t.i ? '' : x.t.i; renderEst(); return; }
           if (!x.ok && !x.opcional && !e.target.closest('.ck')) { estAdiando = estAdiando === x.t.i ? '' : x.t.i; renderEst(); return; } // caixinha marca; o resto abre a faixa
           if (x.ok && !confirm(`Desmarcar ${nomeQ(x)}?`)) return; // a linha inteira é tocável: sem perguntar, um toque sem querer apagava
+          estAnotando = x.ok ? '' : x.t.i; // acabou de marcar: os campos já abrem
           estMarcar(x.id, !x.ok, nomeQ(x));
         }, 'var(--b)');
         if (!x.ok && !x.opcional) row.classList.add('adiavel');
         ul.append(row);
         if (!x.ok && estAdiando === x.t.i) ul.append(faixa(x));
+        if (x.ok && estAnotando === x.t.i) ul.append(anotar(x));
       });
       box.append(ul);
     };
