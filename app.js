@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.26.0';
+const VERSION = '2.27.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,7 +1129,7 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|dom|<id da revisão>
+ *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|nota|<id do tema>|<0 a 10>
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
@@ -1151,7 +1151,7 @@ const maiuscula = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 function estLogAplicar(log, id, data, feito) {
   const i = log.findIndex(x => x.id === id && x.data === data);
-  if (feito && i >= 0 && /^R-est\|(adia|prog|aula)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
+  if (feito && i >= 0 && /^R-est\|(adia|prog|aula|nota)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
   else if (feito && i < 0) log.push({ id, data });
   if (!feito && i >= 0) log.splice(i, 1);
 }
@@ -1165,7 +1165,7 @@ function estMarcar(id, feito, nome, data = todayIso()) {
 }
 /** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, dom: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
+  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, nota: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
@@ -1175,7 +1175,7 @@ function estEstado(c) {
     if (tipo === 'prog' && n !== 'n') s.prog[ref] = n === 's'; // ligou (`|s`) ou desligou (`|x`) as questões do assunto; o padrão é ligado (`|n` antigo não vale)
     if (tipo === 'aula') s.aula[ref] = n === 's'; // ligou ou desligou a aula do tema (`R-est|aula|<data do tema>|s` ou `|n`)
     if (tipo === 'extra') s.extra[ref] = data; // aula extra vista (`R-est|extra|<id>`, ids em `extras` no estudo.json)
-    if (tipo === 'dom') s.dom[ref] = data; // teoria no Anki que ele marcou como 100% dominada (`revisoes` no estudo.json)
+    if (tipo === 'nota') (s.nota[ref] ||= {})[data] = +n; // quão fácil foi a revisão no Anki, 0 a 10 (vale a última do dia)
     if (tipo === 'anki') s.anki.add(data);
     if (tipo === 'folga') { s.folgas.add(data); extras.add(data); }
     if (tipo === 'troca') s.trocas.add(data);
@@ -1286,6 +1286,21 @@ function estDiaUtil(c, s, d) {
 }
 /** Aula ligada: o que ele escolheu; sem escolha, ligada em tudo menos o que ele estuda pelo material. */
 const estTemAula = (s, u) => s.aula[u.d] ?? !['Infecto', 'Pediatria', 'SUS', 'Revisão final'].includes(u.a);
+/** Dias até a revisão voltar, pela nota (escala dele). */
+const estIntervalo = v => v === 0 ? 1 : v <= 3 ? 3 : v <= 5 ? 7 : v <= 7 ? 14 : 30;
+/** Teoria a revisar no Anki hoje: `revisoes` do estudo.json e todo assunto só de teoria (sem questões) de tema já estudado. */
+function estRevisoes(c, s, hoje) {
+  const itens = [...(c.revisoes || []), ...c.dias.flatMap(u => !u.qa && s.tema[u.d] ? u.e.filter(t => !estLigada(s, u, t)).map(t => ({ id: t.i, t: t.n.trim(), desde: addDias(s.tema[u.d], 1) })) : [])];
+  return itens.flatMap(x => {
+    // `reativar` no estudo.json: ele pediu o assunto de volta; as notas de antes não contam pra suspender
+    const notas = Object.entries(s.nota[x.id] || {}).sort(([a], [b]) => a.localeCompare(b));
+    const hj = s.nota[x.id]?.[hoje], ult = notas.at(-1), de = c.reativar?.[x.id] || '';
+    const tres = notas.filter(([d]) => d >= de).slice(-3), suspenso = tres.length === 3 && tres.every(([, v]) => v === 10);
+    const volta = ult ? addDias(ult[0], estIntervalo(ult[1])) : x.desde;
+    if (hj !== undefined) return [{ ...x, nota: hj, volta, suspenso }];
+    return !suspenso && (de > (ult?.[0] || '') ? de : volta) <= hoje ? [{ ...x }] : [];
+  });
+}
 /** Questões do assunto: o que ele tocou; sem toque, só em tema com aula (o que é só pelo material, `mat`, fica no Anki). */
 const estLigada = (s, u, t) => s.prog?.[t.i] ?? (!t.mat && estTemAula(s, u));
 const estProgramar = (t, sim) => estMarcar(`${EST}prog|${t.i}|${sim ? 's' : 'x'}`, true, `${sim ? 'programar' : 'não programar'} questões de ${t.n.trim()}`);
@@ -1496,14 +1511,19 @@ function renderEst() {
       estSub(uo, n);
     }, 'var(--b)'));
   });
-  // teoria no Anki sem número de vezes: fica aqui, sem cobrança, até ele dizer que dominou
-  (c.revisoes || []).forEach(x => {
-    const ok = s.dom[x.id] === hoje;
-    if (!ok && (folga || s.dom[x.id] || x.desde > hoje)) return;
-    lista.append(linha(x.t, ok ? 'Dominado 100%' : 'Teoria no Anki · marque só quando dominar 100%', ok, () => {
-      if (!confirm(ok ? `Voltar a revisar ${x.t}?` : `${x.t}: dominou 100%? Ele sai da lista.`)) return;
-      estMarcar(`${EST}dom|${x.id}`, !ok, `dominado: ${x.t}`);
-    }, 'var(--sky)'));
+  // teoria no Anki: volta no prazo da nota que ele deu. Não é atraso; folga não cobra.
+  estRevisoes(c, s, hoje).forEach(x => {
+    if (folga && x.nota === undefined) return;
+    const row = document.createElement('div');
+    row.className = 'prow est-r est-nota' + (x.nota === undefined ? '' : ' feita'); row.style.setProperty('--c', 'var(--sky)');
+    row.innerHTML = `<div class="pt"><b>${esc(x.t)}</b><small>${x.nota === undefined ? 'Revisão no Anki · depois dê a nota de quão fácil foi' : `Nota ${x.nota} · ${x.suspenso ? 'suspenso (3 notas 10): só volta se você pedir' : 'volta ' + fmtDate(x.volta)}`}</small></div><div class="est-n" role="group" aria-label="Nota de 0 a 10"></div>`;
+    for (let v = 0; v <= 10; v++) {
+      const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = v;
+      bt.setAttribute('aria-pressed', x.nota === v);
+      bt.onclick = () => estMarcar(`${EST}nota|${x.id}|${v}`, true, `Anki nota ${v}: ${x.t}`);
+      $('.est-n', row).append(bt);
+    }
+    lista.append(row);
   });
   if (lista.children.length) box.append(lista);
   if (!folga || s.anki.has(hoje)) {

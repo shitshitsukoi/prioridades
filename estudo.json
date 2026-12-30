@@ -13,7 +13,7 @@
  "ritmo": 2,
  "folgasDadas": 2,
  "folgas": ["2026-12-25", "2026-12-31", "2027-01-10", "2027-01-20", "2027-01-31", "2027-02-07", "2027-02-14"],
- "revisoes": [{"id": "neuronio-motor", "t": "Síndrome do neurônio motor superior e inferior", "desde": "2026-12-30"}],
+ "revisoes": [{"id": "f49faaba27", "t": "Síndrome do neurônio motor superior e inferior", "desde": "2026-12-30"}],
 "previos": [{"i": "890b60af88", "n": "Síndromes Hipertensivas da Gestação", "s": "hipertensão na gestação", "w": 6, "b": 745}, {"i": "1d43fa7e2a", "n": "Cervicites", "s": "cervicite", "w": 1, "b": 78}, {"i": "d956b2aff9", "n": "Vulvovaginites", "s": "vulvovaginite", "w": 1, "b": 428}, {"i": "d63b603e26", "n": "Cefaleias", "s": "cefaleias", "w": 4, "b": 234}],
  "dias": [
 {"d":"2026-12-24.2","a":"GO","t":"bases da gestação","w":4,"s":[["Idade gestacional e viabilidade",2],["Períodos do desenvolvimento",2]],"e":[{"i":"0a7a3084a2","n":"Diagnóstico e datação da gestação","s":"idade gestacional","w":4,"b":186}],"ja":1,"g":3,"qa":1},
