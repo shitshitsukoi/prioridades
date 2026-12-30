@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.21.2';
+const VERSION = '2.22.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1134,7 +1134,9 @@ function setupObj() {
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
 const EST = 'R-est|';
-const EST_DOSE = [5, 5, 3, 3], EST_OFS = [0, 2, 6, 13], EST_GAP = [0, 2, 4, 7]; // questões por tema: 5 no dia seguinte e no dia 3, 3 nos dias 7 e 14
+const EST_DOSE = 15, EST_APOS = 10, EST_MUDOU = '2026-12-30'; // questões por tema: 15 no dia seguinte e 15 dez dias depois
+/** Ciclo encerrado: duas rodadas. Quem começou na dose antiga (5/5/3/3) faz só mais uma de 15, a não ser que já tenha feito as 4. */
+const estFechou = log => { const antigas = log.filter(l => l.data < EST_MUDOU).length; return antigas ? antigas >= 4 || log.length > antigas : log.length >= 2; };
 const estCron = () => store.get('prio.cron');
 async function loadCron() {
   try { const r = await fetch('estudo.json'); if (r.ok) { store.set('prio.cron', await r.json()); renderEst(); } } catch (e) { console.warn(e); }
@@ -1236,13 +1238,13 @@ function estQuestoes(c, s, hoje, plano) {
     if (hj) { usado += hj.n; feitas.push({ t, ord, k: log.indexOf(hj), n: hj.n, id: hj.id, ok: true }); return; }
     if (t.off) return; // assunto novo só abre questões se ele programar (`qa` no estudo.json = já estudado, abre sozinho)
     const k = log.length, resta = t.b - log.reduce((a, l) => a + l.n, 0);
-    if ((!t.sd && !k) || k >= EST_DOSE.length || resta <= 0) return; // já fez questões do assunto: a revisão anda mesmo com o tema do dia em aberto
-    const vence = k ? [addDias(log[0].data, EST_OFS[k]), addDias(log.at(-1).data, EST_GAP[k])].sort()[1] : addDias(t.sd, 1);
+    if ((!t.sd && !k) || estFechou(log) || resta <= 0) return; // já fez questões do assunto: a revisão anda mesmo com o tema do dia em aberto
+    const vence = k ? addDias(log.at(-1).data, EST_APOS) : addDias(t.sd, 1);
     // adiado por escolha: não conta como atraso, e no dia escolhido entra na frente. Fazer depois do adiamento encerra ele.
     const a = s.adia?.[t.i], ad = a && !(log.length && log.at(-1).data > a.em) && a.para > vence ? a.para : '';
     const quando = ad || vence;
     if (quando > hoje) return;
-    const n = Math.min(EST_DOSE[k], resta);
+    const n = Math.min(EST_DOSE, resta);
     pend.push({ t, ord, k, n, id: `${EST}q|${t.i}|${n}`, marcado: ad === hoje, novo: k === 0 && t.w > 0, peso: t.w + .35 * difDias(quando, hoje) });
   });
   if (s.folgas.has(hoje) || hoje >= c.prova) return feitas;
@@ -1494,7 +1496,7 @@ function renderEst() {
       <p class="sec-sub">Dia apertado? Pule estas, nunca o tema. Toque no nome pra passar pra outro dia.</p>`);
     const ul = document.createElement('div'); ul.className = 'plist';
     qs.forEach(x => {
-      const row = linha(x.t.n.trim(), `${x.n} questões · ${x.k ? x.k + 'ª revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
+      const row = linha(x.t.n.trim(), `${x.n} questões · ${x.k ? 'revisão' : 'tema novo'}${x.t.ap ? ' · tema mais próximo de ' + x.t.s : ''}`, !!x.ok, e => {
         if (!x.ok && !e.target.closest('.ck')) { estAdiando = estAdiando === x.t.i ? '' : x.t.i; renderEst(); return; } // caixinha marca; o resto abre a faixa
         if (x.ok && !confirm(`Desmarcar ${nomeQ(x)}?`)) return; // a linha inteira é tocável: sem perguntar, um toque sem querer apagava
         estMarcar(x.id, !x.ok, nomeQ(x));
