@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.30.0';
+const VERSION = '2.31.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1129,7 +1129,7 @@ function setupObj() {
 /* ---------- Estudo (cronograma da SUSEME) ----------
  * Aba separada: não aparece no Hoje, não dá XP e não entra nos Gráficos.
  * O que estudar e quando vem do estudo.json. O que foi feito vai pro Log da planilha com os IDs
- *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|nota|<id do tema>|<0 a 10>   R-est|ac|<id do tema>|<acertos do dia>
+ *   R-est|tema|<data original do tema>   R-est|sub|<data original do tema>|<subtema>   R-est|anki   R-est|q|<id do tema>|<nº de questões>   R-est|folga   R-est|troca   R-est|adia|<id do tema>|<dia escolhido>   R-est|prog|<id do tema>|s ou x   R-est|aula|<data original do tema>|s ou n   R-est|extra|<id da aula extra>   R-est|nota|<id do tema>|<0 a 10>   R-est|ac|<id do tema>|<acertos do dia>   R-est|min|<minutos do dia>
  * Atraso: a fila é refeita todo dia a partir de hoje. Nada fica marcado como atrasado; o que não couber até a prova
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
@@ -1151,7 +1151,7 @@ const maiuscula = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 function estLogAplicar(log, id, data, feito) {
   const i = log.findIndex(x => x.id === id && x.data === data);
-  if (feito && i >= 0 && /^R-est\|(adia|prog|aula|nota|ac)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
+  if (feito && i >= 0 && /^R-est\|(adia|prog|aula|nota|ac|min)\|/.test(id)) log.push(...log.splice(i, 1)); // vale a última escolha: repetir uma volta pro fim
   else if (feito && i < 0) log.push({ id, data });
   if (!feito && i >= 0) log.splice(i, 1);
 }
@@ -1165,7 +1165,7 @@ function estMarcar(id, feito, nome, data = todayIso()) {
 }
 /** Estado lido do histórico: temas feitos, questões por tema, folgas, folgas guardadas (`saldo`, que começa em `folgasDadas` do estudo.json) e os dias em que uma delas foi gasta (`usadas`). */
 function estEstado(c) {
-  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, nota: {}, ac: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
+  const s = { tema: {}, sub: {}, q: {}, adia: {}, prog: {}, aula: {}, extra: {}, nota: {}, ac: {}, min: {}, anki: new Set(), folgas: new Set(c.folgas), trocas: new Set(), usadas: new Set(), saldo: c.folgasDadas || 0 }, extras = new Set();
   [...store.get('prio.estLog', [])].sort((a, b) => a.data.localeCompare(b.data)).forEach(({ id, data }) => {
     const [, tipo, ref, n] = id.split('|');
     if (tipo === 'tema') s.tema[ref] = data;
@@ -1175,6 +1175,7 @@ function estEstado(c) {
     if (tipo === 'prog' && n !== 'n') s.prog[ref] = n === 's'; // ligou (`|s`) ou desligou (`|x`) as questões do assunto; o padrão é ligado (`|n` antigo não vale)
     if (tipo === 'aula') s.aula[ref] = n === 's'; // ligou ou desligou a aula do tema (`R-est|aula|<data do tema>|s` ou `|n`)
     if (tipo === 'extra') s.extra[ref] = data; // aula extra vista (`R-est|extra|<id>`, ids em `extras` no estudo.json)
+    if (tipo === 'min') s.min[data] = +ref; // minutos estudados no dia: ele digita o total, o último substitui
     if (tipo === 'ac') (s.ac[ref] ||= {})[data] = +n; // quantas ele acertou no bloco do dia (opcional)
     if (tipo === 'nota') (s.nota[ref] ||= {})[data] = +n; // quão fácil foi a revisão no Anki, 0 a 10 (vale a última do dia)
     if (tipo === 'anki') s.anki.add(data);
@@ -1640,6 +1641,21 @@ function renderEst() {
   if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
   det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Revisão volta na data, mesmo de assunto que cai pouco, e pode passar dos 2 blocos até o teto. Tema novo entra enquanto houver bloco, o que mais cai primeiro.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  // tempo de estudo: ele conta no relógio dele e aqui só digita o total do dia, no topo da aba
+  const seg = addDias(hoje, -((new Date(hoje + 'T12:00').getDay() + 6) % 7));
+  const semana = Object.entries(s.min).reduce((a, [d, m]) => a + (d >= seg && d <= hoje ? m : 0), 0);
+  const horas = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+  const tempo = document.createElement('form');
+  tempo.className = 'k est-tempo';
+  tempo.innerHTML = `<p><b>Hoje ${horas(s.min[hoje] || 0)}</b><small>Semana ${horas(semana)}</small></p><input name="m" type="number" inputmode="numeric" min="0" max="1440" placeholder="min de hoje" aria-label="Minutos estudados hoje, total" required><button>SALVAR</button>`;
+  tempo.onsubmit = e => {
+    e.preventDefault();
+    const m = Math.round(+tempo.m.value);
+    if (!(m >= 0 && m <= 1440)) return toast('Minutos do dia: de 0 a 1440.');
+    estMarcar(`${EST}min|${m}`, true, `${horas(m)} estudadas`);
+    toast(`Hoje: ${horas(m)}.`);
+  };
+  box.prepend(tempo);
 }
 
 /* ---------- Gráficos: a semana dia a dia e semana a semana ----------
