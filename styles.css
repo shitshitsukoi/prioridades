@@ -606,5 +606,5 @@ input[type=date], input[type=time] { color-scheme: light; }
 .est-tempo small { display: block; font: 600 .75rem Inter; opacity: .6; }
 .est-tempo input { width: 7.5em; min-height: 40px; padding: 0 8px; font: 700 1rem Inter; border: 2px solid currentColor; background: transparent; color: inherit; }
 .est-tempo button { min-height: 40px; padding: 0 12px; font: 800 .8rem Inter; border: 2px solid currentColor; background: var(--sky); color: inherit; cursor: pointer; }
-.graf-tempo .graf-b > div { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; text-align: center; }
+.graf-tempo .graf-b button:disabled { opacity: .45; }
 .graf-tempo .col b { font-size: .8rem; }

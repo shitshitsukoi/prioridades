@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.32.0';
+const VERSION = '2.33.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1644,7 +1644,7 @@ function renderEst() {
   // tempo de estudo: ele conta no relógio dele e aqui só digita o total do dia, no topo da aba
   const tempo = document.createElement('form');
   tempo.className = 'k est-tempo';
-  tempo.innerHTML = `<p><b>${s.min[hoje] === undefined ? 'Tempo de hoje' : 'Hoje ' + estHoras(s.min[hoje])}</b></p><input name="m" type="number" inputmode="numeric" min="0" max="1440" placeholder="minutos" aria-label="Minutos estudados hoje, total" required><button>SALVAR</button>`;
+  tempo.innerHTML = `<p><b>${s.min[hoje] === undefined ? 'Tempo de hoje' : 'Hoje ' + estHoras(s.min[hoje])}</b></p><input name="m" type="number" inputmode="numeric" min="0" max="1440" placeholder="minutos" value="${s.min[hoje] ?? ''}" aria-label="Minutos estudados hoje, total" required><button>${s.min[hoje] === undefined ? 'SALVAR' : 'CORRIGIR'}</button>`;
   tempo.onsubmit = e => {
     e.preventDefault();
     const m = Math.round(+tempo.m.value);
@@ -1670,6 +1670,7 @@ const estHoras = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`
 const GRAF_SEMANAS = 8;
 const segunda = iso => addDias(iso, -((new Date(iso + 'T12:00').getDay() + 6) % 7));
 const ehTarefa = id => !/^(R-|agenda-|plano-)/.test(id);
+let grafDia = ''; // dia do tempo de estudo aberto pra corrigir
 let grafSem = null, grafMet = 'SUSEME'; // semana aberta (segunda-feira; null = a atual) e medida do gráfico de semanas
 
 /** Números de uma semana a partir dos dias já somados do Log. */
@@ -1727,8 +1728,30 @@ function renderGraf() {
 
   // tempo de estudo por dia; dia sem registro fica sem barra, não conta como zero
   const tetoMin = Math.max(1, ...s.min.map(m => m || 0));
-  box.insertAdjacentHTML('beforeend', `<div class="k graf graf-tempo"><h3>Tempo de estudo</h3><p class="graf-u">horas por dia · — é dia sem registro</p>
-    <div class="graf-b">${s.min.map((m, i) => `<div aria-label="${fmtDate(s.datas[i])}: ${m === undefined ? 'sem registro' : estHoras(m)}"><span class="col"><b>${m === undefined ? '—' : estHoras(m)}</b><i class="${s.datas[i] === hoje ? 'and' : ''}" style="height:${m === undefined ? 0 : Math.round(m / tetoMin * 100)}px"></i></span><small>${'STQQSSD'[i]} ${+s.datas[i].slice(8)}</small></div>`).join('')}</div></div>`);
+  box.insertAdjacentHTML('beforeend', `<div class="k graf graf-tempo"><h3>Tempo de estudo</h3><p class="graf-u">toque num dia pra corrigir · — é dia sem registro</p>
+    <div class="graf-b">${s.min.map((m, i) => `<button type="button" data-d="${s.datas[i]}" class="${s.datas[i] === grafDia ? 'on' : ''}"${s.datas[i] > hoje ? ' disabled' : ''} aria-label="${fmtDate(s.datas[i])}: ${m === undefined ? 'sem registro' : estHoras(m)}"><span class="col"><b>${m === undefined ? '—' : estHoras(m)}</b><i class="${s.datas[i] === hoje ? 'and' : ''}" style="height:${m === undefined ? 0 : Math.round(m / tetoMin * 100)}px"></i></span><small>${'STQQSSD'[i]} ${+s.datas[i].slice(8)}</small></button>`).join('')}</div></div>`);
+  const tc = box.lastElementChild;
+  $$('.graf-b button', tc).forEach(b => b.onclick = () => { grafDia = grafDia === b.dataset.d ? '' : b.dataset.d; renderGraf(); });
+  const iDia = s.datas.indexOf(grafDia);
+  if (iDia >= 0) {
+    const d = grafDia, tem = s.min[iDia] !== undefined, f = document.createElement('form');
+    f.className = 'est-ac';
+    f.innerHTML = `<label>Minutos em ${fmtDate(d)}<input name="m" type="number" inputmode="numeric" min="0" max="1440" value="${s.min[iDia] ?? ''}" required></label><button>${tem ? 'CORRIGIR' : 'SALVAR'}</button>${tem ? '<button type="button" name="apaga">APAGAR</button>' : ''}`;
+    const fim = msg => { grafDia = ''; renderGraf(); toast(msg); };
+    f.onsubmit = e => {
+      e.preventDefault();
+      const m = Math.round(+f.m.value);
+      if (!(m >= 0 && m <= 1440)) return toast('Minutos do dia: de 0 a 1440.');
+      estMarcar(`${EST}min|${m}`, true, `${estHoras(m)} estudadas`, d);
+      fim(`${fmtDate(d)}: ${estHoras(m)}.`);
+    };
+    if (tem) f.apaga.onclick = () => {
+      if (!confirm(`Apagar o tempo de ${fmtDate(d)}?`)) return;
+      store.get('prio.estLog', []).filter(l => l.data === d && l.id.startsWith(`${EST}min|`)).forEach(l => estMarcar(l.id, false, 'tempo de estudo', d));
+      fim(`${fmtDate(d)} sem registro.`);
+    };
+    tc.append(f);
+  }
 
   // números da semana
   const nums = [['Tarefas feitas', s.feitas.length, ant?.feitas.length], ['Adiamentos', s.adiadas, ant?.adiadas], ['Canceladas', s.canceladas, ant?.canceladas], ['XP', s.xp, ant?.xp]];
