@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.33.0';
+const VERSION = '2.34.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1187,7 +1187,7 @@ function estEstado(c) {
   const ganhou = d => (c.pedido?.[d] || []).some(p => (s.q[p.i] || []).some(x => x.data === d));
   [...new Set([...s.trocas, ...extras, ...Object.keys(c.pedido || {})])].sort().forEach(d => {
     if (s.trocas.has(d)) { s.folgas.delete(d); if (estudou.has(d) || ganhou(d)) s.saldo++; }
-    else if (extras.has(d)) { if (s.saldo) { s.saldo--; s.usadas.add(d); } }
+    else if (extras.has(d)) { if (s.saldo && !estPausado(c, d)) { s.saldo--; s.usadas.add(d); } }
     else if (c.folgas.includes(d) && ganhou(d)) s.saldo++;
   });
   return s;
@@ -1203,8 +1203,18 @@ function estPar(u, fila) {
   const outros = fila.filter(x => x !== u && x.a !== u.a && (x.g || 3) < 3);
   return outros.find(x => x.g !== u.g) || outros[0];
 }
+/** Matérias novas pausadas a pedido dele (`livre` no estudo.json; tirar o campo traz o cronograma de volta). */
+const estPausado = (c, d) => !!c.livre && d >= c.livre;
+/** Dia em que o assunto do card passou a contar como visto. Na pausa, um subtema marcado já basta quando o card tem um assunto só, ou quando ele ligou a chave daquele assunto. */
+function estVistoEm(c, s, u, t) {
+  if (s.tema[u.d]) return s.tema[u.d];
+  if (u.ja) return u.visto || c.baseEstudada;
+  const marcas = Object.values(s.sub[u.d] || {}).sort();
+  return c.livre && marcas.length && (u.e.length === 1 ? estLigada(s, u, t) : s.prog[t.i] === true) ? marcas[0] : undefined;
+}
 /** Distribui o que falta pelos dias livres de hoje até a prova: dia -> temas. `ja` no estudo.json = visto antes do app, só entra nas questões. */
 function estPlano(c, s, hoje) {
+  if (estPausado(c, hoje)) return { dia: {}, fora: [] }; // matérias novas pausadas: nada com data, nada cobrado
   const falta = c.dias.filter(u => !u.ja && !s.tema[u.d]), feitos = c.dias.filter(u => s.tema[u.d] === hoje);
   const revisao = falta.filter(u => u.a === 'Revisão final');
   let fila = falta.filter(u => u.a !== 'Revisão final');
@@ -1240,7 +1250,7 @@ function estPlano(c, s, hoje) {
 }
 /** Questões do Estratégia de hoje, respeitando o teto do dia. O que não couber fica pros próximos dias. */
 function estQuestoes(c, s, hoje, plano) {
-  const temas = [...c.previos.map(t => ({ ...t, sd: t.desde || c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: s.tema[u.d] || (u.ja && (u.visto || c.baseEstudada)), off: !u.qa && !estLigada(s, u, t) })))];
+  const temas = [...c.previos.map(t => ({ ...t, sd: t.desde || c.baseEstudada })), ...c.dias.flatMap(u => u.e.map(t => ({ ...t, sd: estVistoEm(c, s, u, t), off: !u.qa && !estLigada(s, u, t) })))];
   const feitas = [], pend = [], depois = [], pedidas = [];
   let usado = 0;
   const pedido = c.pedido?.[hoje] || []; // questões que ele pediu pra um dia (`pedido` no estudo.json): opcionais, valem até em folga
@@ -1316,11 +1326,11 @@ function estRevisoes(c, s, hoje) {
 const estLigada = (s, u, t) => s.prog?.[t.i] ?? (!t.mat && estTemAula(s, u));
 const estProgramar = (t, sim) => estMarcar(`${EST}prog|${t.i}|${sim ? 's' : 'x'}`, true, `${sim ? 'programar' : 'não programar'} questões de ${t.n.trim()}`);
 /** Um botão por assunto: marcado = as questões dele entram no ciclo. */
-function estChips(s, temas) {
+function estChips(s, temas, ligado = t => estLigada(s, t.u, t)) {
   const d = document.createElement('div');
   d.className = 'est-chips';
   temas.forEach(t => {
-    const b = document.createElement('button'), ok = estLigada(s, t.u, t);
+    const b = document.createElement('button'), ok = ligado(t);
     b.type = 'button'; b.setAttribute('aria-pressed', ok); b.textContent = (ok ? '✓ ' : '') + t.n.trim();
     b.onclick = () => estProgramar(t, !ok);
     d.append(b);
@@ -1367,6 +1377,40 @@ function estSub(u, nome) {
   else estTema(u, true);
 }
 
+/** Card da pausa: lista opcional, fechada, pra ele marcar o que estudou por conta. Sem data, sem contador do que falta. */
+function estCardLivre(card, c, s, hoje, aberto) {
+  const folga = s.folgas.has(hoje), extra = store.get('prio.estLog', []).some(x => x.id === EST + 'folga' && x.data === hoje);
+  card.className = 'k est-tema';
+  card.innerHTML = `<div class="est-t"><small>${folga ? 'FOLGA' : 'MATÉRIAS NOVAS PAUSADAS'}</small><h3>${folga ? 'Hoje é descanso' : 'Só as questões'}</h3><p>Estudou algo por conta? Marque aqui. Nada é cobrado.</p></div>`;
+  const no = (pai, k, titulo) => { const d = document.createElement('details'); d.dataset.k = k; d.open = aberto.has(k); d.innerHTML = `<summary>${esc(titulo)}</summary>`; pai.append(d); return d; };
+  const botao = (pai, ok, nome, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = ok ? 'ok' : ''; b.setAttribute('aria-pressed', ok); b.innerHTML = `<i>${ok ? '✓' : ''}</i><span>${esc(nome)}</span>`; b.onclick = fn; pai.append(b); };
+  const lst = document.createElement('div'); lst.className = 'est-l';
+  const tudo = no(lst, 'lv', 'ESCOLHER UM ASSUNTO');
+  const itens = c.dias.filter(u => u.a !== 'Revisão final' && !u.ja);
+  [...new Set(itens.map(u => u.a))].forEach(a => {
+    const area = no(tudo, 'lv-' + a, estArea({ a }));
+    itens.filter(u => u.a === a).forEach(u => {
+      const fechado = !!s.tema[u.d], marcas = s.sub[u.d] || {};
+      const g = no(area, 'lv-' + u.d, (fechado ? '✓ ' : '') + estTudo(u));
+      if (u.s) u.s.forEach(([n]) => botao(g, fechado || !!marcas[n], n, () => estSub(u, n)));
+      else botao(g, fechado, 'Estudei', () => estTema(u, !fechado));
+      if (!u.qa && u.e.length && (fechado || Object.keys(marcas).length)) {
+        g.insertAdjacentHTML('beforeend', '<p>Questões (marcado = entra):</p>');
+        g.append(estChips(s, u.e.map(t => ({ ...t, u })), t => !!estVistoEm(c, s, u, t) && estLigada(s, u, t)));
+      }
+    });
+  });
+  if (c.extras?.length) {
+    const g = no(tudo, 'lv-extras', 'Aulas extras');
+    c.extras.forEach(x => botao(g, !!s.extra[x.id], x.t, () => estMarcar(`${EST}extra|${x.id}`, !s.extra[x.id], `aula extra: ${x.t}`, s.extra[x.id] || hoje)));
+  }
+  card.append(lst);
+  const bts = document.createElement('div'); bts.className = 'est-b';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'leve';
+  if (extra) { b.textContent = 'Tirar a folga'; b.onclick = () => estMarcar(EST + 'folga', false, 'folga'); bts.append(b); }
+  else if (!folga) { b.textContent = 'Hoje é folga'; b.onclick = () => { estMarcar(EST + 'folga', true, 'folga'); toast('Folga marcada. As questões esperam.'); }; bts.append(b); }
+  if (bts.children.length) card.append(bts);
+}
 /** Quadro da estrela: confirma o uso de 1 folga guardada hoje. Nada é gasto só por abrir. */
 function estAbrirFolga(c, s, us, feitos) {
   const hoje = todayIso(), dlg = $('#estFolga'), est = $('#estStar'), pode = us.length && !feitos.length && !s.trocas.has(hoje);
@@ -1404,8 +1448,10 @@ function renderEst() {
   if (faltam <= 0) return;
 
   // 1. tema do dia
+  const pausa = estPausado(c, hoje);
+  if (pausa) est.onclick = () => toast('Folgas guardadas ficam salvas até o cronograma voltar.');
   const card = document.createElement('article');
-  const mostra = [...us, ...feitos].sort((a, b) => c.dias.indexOf(a) - c.dias.indexOf(b));
+  const mostra = pausa ? [] : [...us, ...feitos].sort((a, b) => c.dias.indexOf(a) - c.dias.indexOf(b));
   card.className = 'k est-tema' + (feitos.length && !us.length ? ' ok' : '');
   const quadros = mostra.flatMap(x => { const ar = c.dias.filter(y => y.a === x.a && !fora.includes(y));
     return estQuadros(x).map((q, i, qs) => ({ ...q, u: x, topo: estArea(x) + (ar.length > 1 ? ` · tema ${ar.indexOf(x) + 1} de ${ar.length}` : ''), feito: feitos.includes(x) })); });
@@ -1434,7 +1480,7 @@ function renderEst() {
   else if (folga && !feitos.length && prox[0]) bt(`Trocar pelo estudo de ${prox[0] === addDias(hoje, 1) ? 'amanhã' : fmtDate(prox[0])}`, () => { estMarcar(EST + 'troca', true, 'troca da folga'); toast('Marque o tema como feito e a folga fica guardada.'); }, 'leve');
   else if (!feitos.length && !us.length && prox[0]) bt('ESTUDEI O PRÓXIMO TEMA', () => estTema(dia[prox[0]][0], true));
   if (bts.children.length) card.append(bts);
-  if (troca || (folga && !ehFolgaExtra && prox[0])) card.insertAdjacentHTML('beforeend', `<p class="est-n">${!troca ? (s.saldo && c.pedido?.[hoje] && (c.pedido[hoje].some(p => (s.q[p.i] || []).some(l => l.data === hoje))) ? '★ Folga de hoje guardada na estrela.' : 'Trocar é opcional. Se estudar hoje, esta folga fica guardada na estrela.') : feitos.length ? '★ Folga de hoje guardada. Pra usar, toque na estrela no dia que quiser.' : 'Ao marcar o tema como feito, você ganha 1 folga guardada. Se não estudar, hoje continua sendo folga.'}</p>`);
+  if (!pausa && (troca || (folga && !ehFolgaExtra && prox[0]))) card.insertAdjacentHTML('beforeend', `<p class="est-n">${!troca ? (s.saldo && c.pedido?.[hoje] && (c.pedido[hoje].some(p => (s.q[p.i] || []).some(l => l.data === hoje))) ? '★ Folga de hoje guardada na estrela.' : 'Trocar é opcional. Se estudar hoje, esta folga fica guardada na estrela.') : feitos.length ? '★ Folga de hoje guardada. Pra usar, toque na estrela no dia que quiser.' : 'Ao marcar o tema como feito, você ganha 1 folga guardada. Se não estudar, hoje continua sendo folga.'}</p>`);
   // "Fiz mais um": lista por matéria, a de hoje primeiro. Tocar marca; tocar de novo desmarca.
   if (feitos.length && estLista) {
     const itens = c.dias.filter(x => x.a !== 'Revisão final' && !x.ja && (!s.tema[x.d] || s.tema[x.d] === hoje));
@@ -1481,6 +1527,7 @@ function renderEst() {
     chave('Aula', aula, () => estMarcar(`${EST}aula|${u.d}|${aula ? 'n' : 's'}`, true, `${aula ? 'sem' : 'com'} aula: ${estTitulo(u)}`));
     el.append(m);
   });
+  if (pausa) estCardLivre(card, c, s, hoje, aberto);
   box.append(card);
   const gal = $('.est-g', card), dots = $$('.est-dots button', card);
   if (dots.length) {
@@ -1500,7 +1547,7 @@ function renderEst() {
   };
   const lista = document.createElement('div'); lista.className = 'plist';
   // aulas extras: não tiram o tema do dia nem programam questões
-  (c.extras || []).forEach(x => {
+  (pausa ? [] : c.extras || []).forEach(x => {
     const ok = s.extra[x.id] === hoje, para = estDiaExtra(s, x);
     if (!ok && (folga || s.extra[x.id] || para > hoje)) return;
     lista.append(linha(x.t, ok ? 'Aula extra' : 'Aula extra · toque no nome pra passar pra amanhã', ok, e => {
@@ -1638,9 +1685,10 @@ function renderEst() {
     store.get('prio.estLog', []).filter(l => l.id.startsWith(`${EST}adia|${i}|`)).forEach(l => estMarcar(l.id, false, `adiar ${t.n.trim()}`, l.data)); }; });
   let pv = '';
   for (let d = addDias(hoje, 1), n = 0; d < c.prova && n < 7; d = addDias(d, 1), n++) pv += `<li><b>${diaSem(d)} ${fmtDate(d)}</b><span>${dia[d] ? dia[d].map(x => `<b>${esc(x.a)}</b>: ${esc(estTudo(x))}${estTemAula(s, x) ? ' (com aula)' : ''}`).join('<br>') : s.folgas.has(d) ? 'Folga' : 'Livre'}${(c.extras || []).filter(x => !s.extra[x.id] && estDiaExtra(s, x) === d).map(x => `<br><b>Aula extra</b>: ${esc(x.t)}`).join('')}</span></li>`;
-  if (pv) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
+  if (pv && !pausa) det('prox', 'PRÓXIMOS 7 DIAS', `<ul class="est-p">${pv}</ul>`);
   if (fora.length) det('fora', `GUARDADOS (${fora.length})`, `<p class="small">São os que menos caem e não cabem até a prova. Se você adiantar, voltam sozinhos.</p><ul class="est-p">${fora.map(x => `<li><b>${esc(x.a)}</b><span>${esc(estTudo(x))}</span></li>`).join('')}</ul>`);
-  det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Revisão volta na data, mesmo de assunto que cai pouco, e pode passar dos 2 blocos até o teto. Tema novo entra enquanto houver bloco, o que mais cai primeiro.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
+  if (pausa) det('regras', 'COMO FUNCIONA', `<p class="small">Matérias novas pausadas: nada tem data nem vira atraso. Ficam só as questões do que você já viu: a revisão volta na data, até ${c.tetoQuestoes} por dia, e o que passar espera. Folga não tem questão. Estudou algo por conta? Marque em ESCOLHER UM ASSUNTO. Tema com aula entra nas questões; Infecto, Pediatria e SUS só se você ligar a chave Questões.</p>`);
+  else det('regras', 'SE EU ATRASAR', `<p class="small">O que ficou passa pra hoje e a fila inteira anda. Nada acumula: o dia nunca passa de dois temas fáceis ou médios, de matérias diferentes. Os difíceis ficam sozinhos. Achou fácil? Marque e puxe outro em FIZ MAIS UM.<br>Se não couber tudo até a prova, sai primeiro o que menos cai. A revisão final fica protegida.<br>Folga guardada: estudar num dia de folga vale 1 estrela. Pra usar, toque na estrela: a fila anda um dia, e as datas voltam a ser as de antes da troca.<br>Todo dia de estudo tem questão (folga não), um bloco antes e um depois do tema. Revisão volta na data, mesmo de assunto que cai pouco, e pode passar dos 2 blocos até o teto. Tema novo entra enquanto houver bloco, o que mais cai primeiro.<br>Tema com aula entra nas questões sozinho. Só pelo material (Infecto, Pediatria, SUS e alguns assuntos curtos): revisão no Anki, sem questões. As chaves no card (e QUESTÕES POR TEMA) mudam isso.<br>Tema repetido (2ª rodada em diante): antes das questões, faça no Anki os cards dos seus erros nele.<br>Questões: teto de ${c.tetoQuestoes} por dia. O resto espera, com o que mais cai na frente.</p>`);
   // tempo de estudo: ele conta no relógio dele e aqui só digita o total do dia, no topo da aba
   const tempo = document.createElement('form');
   tempo.className = 'k est-tempo';
