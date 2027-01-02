@@ -1,7 +1,7 @@
 /* Prioridades — PWA (Fase 1)
  * Dados: Google Sheets via Apps Script. Offline: fila em IndexedDB + cache do último plano.
  */
-const VERSION = '2.34.0';
+const VERSION = '2.35.0';
 const LS = {
   cfg: 'prio.cfg',
   today: 'prio.today',
@@ -1134,12 +1134,12 @@ function setupObj() {
  * sai do plano, começando pelo que menos cai.
  * Folga guardada: `troca` troca a folga do dia pelo próximo estudo e, com um tema feito nesse dia, vale 1 folga. A `folga` marcada num dia de estudo gasta 1, se houver. */
 const EST = 'R-est|';
-const EST_DOSE = 15, EST_APOS = 10, EST_MUDOU = '2026-12-30'; // questões por tema: 15 no dia seguinte e 15 dez dias depois
-/** Ciclo encerrado: duas rodadas. Quem começou na dose antiga (5/5/3/3) faz só mais uma de 15, a não ser que já tenha feito as 4. */
+const EST_DOSE = 15, EST_APOS = 10, EST_MUDOU = '2026-12-30'; // questões por tema: 15 no dia seguinte e 15 a cada dez dias depois, em três rodadas
+/** Ciclo encerrado: três rodadas (dia seguinte, +10, +10). Quem começou na dose antiga (5/5/3/3) faz mais duas de 15, a não ser que já tenha feito as 4. */
 const EST_MIN = 5; // revisão adiantada: ao menos 5 dias depois da última
 /** Dia sem questões: folga, ou data listada em `semQuestoes` no estudo.json. */
 const estSemQ = (c, s, d) => s.folgas.has(d) || (c.semQuestoes || []).includes(d);
-const estFechou = log => { const antigas = log.filter(l => l.data < EST_MUDOU).length; return antigas ? antigas >= 4 || log.length > antigas : log.length >= 2; };
+const estFechou = log => { const antigas = log.filter(l => l.data < EST_MUDOU).length; return antigas ? antigas >= 4 || log.length >= antigas + 2 : log.length >= 3; };
 const estCron = () => store.get('prio.cron');
 async function loadCron() {
   try { const r = await fetch('estudo.json'); if (r.ok) { store.set('prio.cron', await r.json()); renderEst(); } } catch (e) { console.warn(e); }
